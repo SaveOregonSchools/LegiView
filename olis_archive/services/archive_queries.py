@@ -796,7 +796,9 @@ class ArchiveQueries:
         base = "FROM collection_errors e LEFT JOIN documents d ON d.id=e.document_id"
         return self._page(
             f"""
-            SELECT e.*, d.document_kind, d.http_status
+            SELECT e.*, d.document_kind, d.http_status,
+                   COALESCE(NULLIF(TRIM(e.source_url), ''), d.canonical_download_url)
+                     AS official_source_url
             {base} {where_sql}
             ORDER BY e.last_occurred_at DESC, e.id DESC LIMIT ? OFFSET ?
             """,

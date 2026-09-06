@@ -823,6 +823,12 @@ def test_session_status_and_operations_use_filtered_sql_pages(phase2_app):
         f"/operations?view=errors&run={run_id}&session=2026R1&retryable=no"
     ).get_data(as_text=True)
     assert "Downloaded file is empty" in errors
+    assert (
+        'href="https://olis.oregonlegislature.gov/liz/2026R1/Downloads/'
+        'PublicTestimonyDocument/255890"'
+        in errors
+    )
+    assert ">CommitteePublicTestimony #255890</a>" in errors
     anomalies = client.get(
         f"/operations?view=anomalies&run={run_id}&session=2026R1"
         "&anomaly_type=type_drift"

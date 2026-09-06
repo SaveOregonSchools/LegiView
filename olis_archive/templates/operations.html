@@ -46,10 +46,10 @@
       <div class="table-scroll"><table>
         {% if filters.view == 'errors' %}
           <thead><tr><th>Run</th><th>Session / measure</th><th>Stage / source</th><th>Document kind</th><th>Class / HTTP</th><th>Retryable</th><th>Message</th><th>Attempts</th><th>Last seen</th><th>State</th></tr></thead>
-          <tbody>{% for row in rows %}<tr>
+          <tbody>{% for row in rows %}{% set source_url = row.official_source_url|official_source_url %}<tr>
             <td><a href="{{ url_for('run_detail', run_id=row.run_id) }}">#{{ row.run_id }}</a></td>
             <td>{{ row.session_key or '—' }}{% if row.bill_id_compact %}<div><a href="{{ url_for('bills', session=row.session_key, q=row.bill_id_compact) }}">{{ row.bill_id_compact }}</a></div>{% endif %}</td>
-            <td>{{ (row.stage or '—')|replace('_', ' ') }}<div class="table-note">{{ row.source_entity_type or '—' }}{% if row.source_id %} #{{ row.source_id }}{% endif %}</div></td>
+            <td>{{ (row.stage or '—')|replace('_', ' ') }}<div class="table-note">{% if source_url %}<a href="{{ source_url }}" target="_blank" rel="noopener">{{ row.source_entity_type or '—' }}{% if row.source_id %} #{{ row.source_id }}{% endif %}</a>{% else %}{{ row.source_entity_type or '—' }}{% if row.source_id %} #{{ row.source_id }}{% endif %}{% endif %}</div></td>
             <td>{{ (row.document_kind or '—')|replace('_', ' ') }}</td>
             <td>{{ row.error_class or '—' }}{% if row.http_status %}<div class="table-note">HTTP {{ row.http_status }}</div>{% endif %}</td>
             <td><span class="status {{ 'failed_retryable' if row.retryable else 'failed_terminal' }}">{{ 'Yes' if row.retryable else 'No' }}</span></td>
