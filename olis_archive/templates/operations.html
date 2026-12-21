@@ -3,23 +3,23 @@
 {% block title %}Operations Review - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Failures and source diagnostics</p>
-      <h2>Operations Review</h2>
-      <p class="heading-summary">Distinguish payload failures from inventory-threatening source, parser, display, and type-drift anomalies.</p>
+      {{ heading('activity', 'Operations Review') }}
+      <p class="heading-summary">Review download errors, missing source records and changes in how OLIS classifies documents.</p>
     </div>
     <div class="action-row">
       <a class="button-link" href="{{ url_for('retry_failures') }}">Retry downloads</a>
-      <a class="button-link" href="{{ url_for('export_operations', view=filters.view, run=filters.run_id or '', session=filters.session, bill=filters.bill, stage=filters.stage, kind=filters.kind, retryable=filters.retryable, error_class=filters.error_class, anomaly_type=filters.anomaly_type, severity=filters.severity, include_resolved='1' if filters.include_resolved else '') }}">Export filtered CSV</a>
+      <a class="button-link" href="{{ url_for('export_operations', view=filters.view, run=filters.run_id or '', session=filters.session, bill=filters.bill, stage=filters.stage, kind=filters.kind, retryable=filters.retryable, error_class=filters.error_class, anomaly_type=filters.anomaly_type, severity=filters.severity, include_resolved='1' if filters.include_resolved else '') }}">{{ icon('download') }}Export filtered CSV</a>
     </div>
-  </section>
+  </header>
 
   <nav class="subnav" aria-label="Operations views">
-    <a{% if filters.view == 'errors' %} class="active"{% endif %} href="{{ url_for('operations', view='errors') }}">Errors</a>
-    <a{% if filters.view == 'anomalies' %} class="active"{% endif %} href="{{ url_for('operations', view='anomalies') }}">Anomalies and type drift</a>
+    <a{% if filters.view == 'errors' %} class="active" aria-current="page"{% endif %} href="{{ url_for('operations', view='errors') }}">Errors</a>
+    <a{% if filters.view == 'anomalies' %} class="active" aria-current="page"{% endif %} href="{{ url_for('operations', view='anomalies') }}">Anomalies and type drift</a>
   </nav>
 
+  <a class="jump-to-results" href="#results">Skip to results {{ icon("arrow") }}</a>
   <section class="tool-surface accent-operations">
     <form method="get" action="{{ url_for('operations') }}" class="filter-form operations-filter-form">
       <input type="hidden" name="view" value="{{ filters.view }}">
@@ -36,14 +36,14 @@
         <div><label for="severity">Severity</label><select id="severity" name="severity"><option value="">All severities</option>{% for value in ['info','warning','error','critical'] %}<option value="{{ value }}" {% if filters.severity == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></div>
       {% endif %}
       <div class="checkbox-field"><input id="include_resolved" name="include_resolved" type="checkbox" value="1" {% if filters.include_resolved %}checked{% endif %}><label for="include_resolved">Include resolved</label></div>
-      <div class="form-actions full"><button type="submit">Apply filters</button><a class="button-link" href="{{ url_for('operations', view=filters.view) }}">Clear</a></div>
+      <div class="form-actions full"><button type="submit">{{ icon('search') }}Apply filters</button><a class="button-link" href="{{ url_for('operations', view=filters.view) }}">Clear</a></div>
     </form>
   </section>
 
-  <section class="content-section">
+  <section class="content-section" id="results" tabindex="-1">
     <div class="section-heading-row"><h2>{{ 'Errors' if filters.view == 'errors' else 'Anomalies and Type Drift' }}</h2><span class="status-note">{{ pagination.total or 0 }} result{% if (pagination.total or 0) != 1 %}s{% endif %}</span></div>
     {% if rows %}
-      <div class="table-scroll"><table>
+      <div class="table-scroll" role="region" aria-label="Operations results" tabindex="0"><table>
         {% if filters.view == 'errors' %}
           <thead><tr><th>Run</th><th>Session / measure</th><th>Stage / source</th><th>Document kind</th><th>Class / HTTP</th><th>Retryable</th><th>Message</th><th>Attempts</th><th>Last seen</th><th>State</th></tr></thead>
           <tbody>{% for row in rows %}{% set source_url = row.official_source_url|official_source_url %}<tr>

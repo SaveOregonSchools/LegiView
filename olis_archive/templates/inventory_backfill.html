@@ -3,11 +3,10 @@
 {% block title %}Inventory Backfill - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Historical collection</p>
-      <h2>Inventory Backfill</h2>
-      <p class="heading-summary">Catalog official sessions, supported legislative-measure metadata, and document identities without downloading payloads.</p>
+      {{ heading('data', 'Inventory Backfill') }}
+      <p class="heading-summary">Catalog measures and documents by session. Download the files separately through Download Archive.</p>
     </div>
     <div class="action-row">
       <form class="inline-form" method="post" action="{{ url_for('inventory_backfill') }}">
@@ -16,7 +15,7 @@
       </form>
       <a class="button-link" href="{{ url_for('session_status') }}">Session status</a>
     </div>
-  </section>
+  </header>
 
   <div class="notice warning-note">
     <strong>Acceptable use</strong>
@@ -34,15 +33,15 @@
 
   <section class="two-column-sections content-section">
     <div class="detail-card">
-      <h3>Effective paths</h3>
+      <h2>Effective paths</h2>
       <table class="key-table"><tbody>
         <tr><th>Project root</th><td><code>{{ paths.project_root }}</code></td></tr>
         <tr><th>Archive root</th><td><code>{{ paths.archive_root }}</code></td></tr>
       </tbody></table>
     </div>
     <div class="detail-card">
-      <h3>What this run does</h3>
-      <p>It scans the complete official session catalogue, then collects supported legislative measures only for sessions at or after the verified <code>2014R1</code> boundary. It syncs source entities page by page, reconciles required OLIS displays, normalizes durable document records, and records explicit completeness. It does <strong>not</strong> start Download Archive.</p>
+      <h2>What this run does</h2>
+      <p>LegiView checks the official catalogue and collects selected sessions beginning with <code>2014R1</code>. It compares the inventory with OLIS listings and records gaps for review. File downloads require a separate run.</p>
     </div>
   </section>
 
@@ -66,14 +65,14 @@
               </select>
             </div>
           </div>
-          <div class="choice-list">
+          <div class="choice-list" role="radiogroup" aria-label="Session selection method">
             <label class="choice-row"><input type="radio" name="scope_mode" value="range" {% if scope_mode != 'exact' %}checked{% endif %}><span><strong>Inclusive From/To range</strong><small>Includes every official regular, special, short, or interim session between the two endpoints by official BeginDate chronology.</small></span></label>
             <label class="choice-row"><input type="radio" name="scope_mode" value="exact" {% if scope_mode == 'exact' %}checked{% endif %}><span><strong>Advanced exact selection</strong><small>Uses only the checked supported sessions in the catalogue below. The CLI also supports repeated <code>--session</code> options.</small></span></label>
           </div>
         </div>
-        <p class="field-note">Both dropdowns are sorted newest to oldest. “From” is still the older endpoint; LegiView rejects a reversed range instead of guessing your intent.</p>
-        <div class="table-scroll"><table>
-          <thead><tr><th class="check-column"><span class="visually-hidden">Exact selection</span></th><th>Session</th><th>Support</th><th>Dates</th><th>Inventory state</th><th>Last completed</th></tr></thead>
+        <p class="field-note">Both lists show the newest sessions first. Choose the older session under “From”. Checkboxes apply only to Advanced exact selection.</p>
+        <div class="table-scroll" role="region" aria-label="Official session catalogue" tabindex="0"><table>
+          <thead><tr><th class="check-column"><span class="sr-only">Exact selection</span></th><th>Session</th><th>Support</th><th>Dates</th><th>Inventory state</th><th>Last completed</th></tr></thead>
           <tbody>{% for row in sessions %}<tr>
             <td><input type="checkbox" {% if row.supported %}name="session_keys" value="{{ row.session_key }}" {% if row.session_key in selected_sessions %}checked{% endif %}{% else %}disabled{% endif %} aria-label="{% if row.supported %}Select{% else %}Unavailable{% endif %} {{ row.session_key }} for exact scope"></td>
             <td><strong>{{ row.session_key }}</strong><div class="table-note">{{ row.session_name or 'Official legislative session' }}</div></td>
@@ -87,10 +86,10 @@
         <div class="empty-state"><strong>No official session catalogue is stored yet.</strong><p>Use “Resolve official sessions” to preview every available session and the 2014R1 support boundary. You may also start now; LegiView will resolve one authoritative catalogue snapshot, default to 2014R1 through the newest supported session, and freeze the expanded keys before work begins.</p></div>
       {% endif %}
       <div class="option-panel">
-        <div class="checkbox-field no-top-pad"><input id="probe_remote_sizes" name="probe_remote_sizes" type="checkbox" value="1"><label for="probe_remote_sizes">Probe remote sizes with bounded HEAD / Range requests</label></div>
-        <p class="field-note">Size probing is optional and adds source requests. Unknown sizes remain clearly identified; it never fetches a full payload solely for estimation.</p>
-        <div class="checkbox-field"><input id="force_full" name="force_full" type="checkbox" value="1"><label for="force_full">Force an authoritative full session comparison</label></div>
-        <p class="field-note">Use this deliberately to detect source disappearances after an earlier inventory. It ignores retained date watermarks for the selected sessions and is subject to the Legislature's full-refresh window and daily limit.</p>
+        <div class="checkbox-field no-top-pad"><input id="probe_remote_sizes" name="probe_remote_sizes" type="checkbox" value="1" aria-describedby="probe-help"><label for="probe_remote_sizes">Probe remote sizes with bounded HEAD / Range requests</label></div>
+        <p class="field-note" id="probe-help">Size estimates require additional source requests. Unavailable sizes remain unknown.</p>
+        <div class="checkbox-field"><input id="force_full" name="force_full" type="checkbox" value="1" aria-describedby="full-help"><label for="force_full">Force an authoritative full session comparison</label></div>
+        <p class="field-note" id="full-help">Check for records that disappeared since the last inventory. This ignores saved dates for selected sessions and is subject to the Legislature’s full-refresh window and daily limit.</p>
       </div>
       <div class="form-actions retry-actions"><button type="submit" name="action" value="start">Start Inventory Backfill</button><span class="status-note">This explicit action freezes the selected session list in the durable run.</span></div>
     </form>

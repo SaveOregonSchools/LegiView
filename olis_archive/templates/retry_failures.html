@@ -3,32 +3,32 @@
 {% block title %}Retry Failures - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Operations</p>
-      <h2>Retry Failed Downloads</h2>
-      <p class="heading-summary">Queue retryable, interrupted, or missing-local work. Terminal failures remain available only for a deliberate operator-selected retry. Valid completed files remain untouched.</p>
+      {{ heading('timing', 'Retry Failed Downloads') }}
+      <p class="heading-summary">Retry failed, interrupted or missing downloads. Valid copies stay in the archive.</p>
     </div>
     <a class="button-link" href="{{ url_for('runs') }}">Run history</a>
-  </section>
+  </header>
 
-  <section class="stat-grid compact" aria-label="Failure summary">
-    <div class="stat"><span class="stat-label">Retryable failures</span><strong>{{ stats.retryable_failures or rows|length or 0 }}</strong></div>
+  <section class="stat-grid compact stat-quarters" aria-label="Failure summary">
+    <div class="stat"><span class="stat-label">Retryable failures</span><strong>{{ stats.retryable_failures }}</strong></div>
     <div class="stat"><span class="stat-label">Terminal failures</span><strong>{{ stats.terminal_failures or 0 }}</strong></div>
     <div class="stat"><span class="stat-label">Interrupted</span><strong>{{ stats.interrupted or 0 }}</strong></div>
     <div class="stat"><span class="stat-label">Paused for space</span><strong>{{ stats.paused_low_space or 0 }}</strong></div>
   </section>
 
+  <a class="jump-to-results" href="#results">Skip to results {{ icon("arrow") }}</a>
   <section class="tool-surface accent-operations">
     <form method="get" action="{{ url_for('retry_failures') }}" class="filter-form">
       <div><label for="run_id">Run ID</label><input id="run_id" name="run_id" type="number" min="1" value="{{ filters.run_id or '' }}"></div>
       <div><label for="session">Session</label><input id="session" name="session" value="{{ filters.session or '' }}" placeholder="2026R1"></div>
       <div><label for="bill">Measure</label><input id="bill" name="bill" value="{{ filters.bill or '' }}" placeholder="SB1501 or HJR11"></div>
-      <div class="form-actions"><button type="submit">Apply filters</button><a class="button-link" href="{{ url_for('retry_failures') }}">Clear</a></div>
+      <div class="form-actions"><button type="submit">{{ icon('search') }}Apply filters</button><a class="button-link" href="{{ url_for('retry_failures') }}">Clear</a></div>
     </form>
   </section>
 
-  <section class="content-section">
+  <section class="content-section" id="results" tabindex="-1">
     <div class="section-heading-row"><h2>Documents Needing Attention</h2><span class="status-note">Review the last error before retrying.</span></div>
     {% if rows %}
       <form method="post" action="{{ url_for('retry_failures') }}">
@@ -37,8 +37,8 @@
         {% if filters.session %}<input type="hidden" name="session" value="{{ filters.session }}">{% endif %}
         {% if filters.bill %}<input type="hidden" name="bill" value="{{ filters.bill }}">{% endif %}
         <input type="hidden" name="page" value="{{ pagination.page }}">
-        <div class="table-scroll"><table>
-          <thead><tr><th class="check-column"><span class="visually-hidden">Select</span></th><th>Session / Measure</th><th>Document</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Last attempt</th></tr></thead>
+        <div class="table-scroll" role="region" aria-label="Documents needing attention" tabindex="0"><table>
+          <thead><tr><th class="check-column"><span class="sr-only">Select</span></th><th>Session / Measure</th><th>Document</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Last attempt</th></tr></thead>
           <tbody>{% for row in rows %}<tr>
             <td><input type="checkbox" name="document_ids" value="{{ row.id }}" aria-label="Select document {{ row.id }}" {% if row.download_status != 'failed_terminal' %}checked{% endif %}></td>
             <td>{{ row.session_key }}<div>{{ row.bill_id_display or row.bill_id_compact }}</div></td>
@@ -50,7 +50,7 @@
           </tr>{% endfor %}</tbody>
         </table></div>
         <div class="form-actions retry-actions"><button type="submit" name="action" value="selected">Queue selected retries</button><button class="secondary" type="submit" name="action" value="all">Queue all matching failures</button><a class="button-link" href="{{ url_for('download_archive') }}">Bulk retry by session</a></div>
-        <p class="field-note">“Queue all matching failures” is an explicit retry of every filtered row, including any terminal failures shown above.</p>
+        <p class="field-note">“Queue all matching failures” retries all {{ pagination.total }} matching documents across every page, including terminal failures and unchecked rows.</p>
       </form>
       <nav class="pagination" aria-label="Retry result pages">{% if pagination.prev_url %}<a class="button-link" href="{{ pagination.prev_url }}">Previous</a>{% endif %}<span>Page {{ pagination.page }}{% if pagination.pages %} of {{ pagination.pages }}{% endif %} · {{ pagination.total or 0 }} documents</span>{% if pagination.next_url %}<a class="button-link" href="{{ pagination.next_url }}">Next</a>{% endif %}</nav>
     {% else %}

@@ -850,6 +850,8 @@ class Downloader:
         byte_count = 0
         digest = hashlib.sha256() if self.calculate_sha256 or expected_sha256.strip() else None
         try:
+            if cancellation_requested and cancellation_requested():
+                raise DownloadInterrupted("Download cancellation was requested.")
             with self.client.open_stream(url, headers=headers) as (response, metadata):
                 declared_mime = normalize_mime_type(metadata.headers.get("content-type"))
                 advertised_length = integer_header(metadata.headers.get("content-length"))
@@ -968,6 +970,8 @@ class Downloader:
                 raise DestinationConflict(
                     f"Refusing to overwrite an existing file with different bytes: {destination}"
                 )
+            if cancellation_requested and cancellation_requested():
+                raise DownloadInterrupted("Download cancellation was requested before promotion.")
             atomic_promote_no_replace(
                 part,
                 destination,

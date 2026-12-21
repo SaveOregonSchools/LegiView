@@ -1,0 +1,12 @@
+[Unit]
+Description=Private LegiView backend for Nginx
+
+[Socket]
+ListenStream=/run/legiview.sock
+SocketUser=root
+SocketGroup=www-data
+SocketMode=0660
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

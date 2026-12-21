@@ -336,7 +336,7 @@ class RunStore:
                 UPDATE collection_run_items
                 SET progress_current=?,progress_total=COALESCE(?,progress_total),
                     current_activity=COALESCE(?,current_activity),updated_at=?
-                WHERE id=? AND run_id=?
+                WHERE id=? AND run_id=? AND status='running'
                 """,
                 (
                     max(0, int(current)),
@@ -349,7 +349,7 @@ class RunStore:
             )
             if activity:
                 connection.execute(
-                    "UPDATE collection_runs SET current_activity=?,updated_at=? WHERE id=?",
+                    "UPDATE collection_runs SET current_activity=?,updated_at=? WHERE id=? AND status='running'",
                     (activity, now, run_id),
                 )
 
@@ -363,6 +363,7 @@ class RunStore:
                     details_json=CASE WHEN ? IS NULL THEN details_json ELSE ? END,
                     progress_current=COALESCE(progress_total,progress_current)
                 WHERE run_id=? AND item_type=? AND item_key=?
+                  AND status NOT IN ('paused', 'interrupted', 'canceled')
                 """,
                 (status, now, now, None if details is None else 1, _json(details or {}), run_id, item_type, item_key),
             )
@@ -942,6 +943,17 @@ class RunStore:
             (status, str(error)[:2000], now, now, run_id),
         ).rowcount
 
+    def hold_queued(self, activity: str, *, run_id: int | None = None) -> None:
+        """Retain the exact frozen scope and progress for an authorized resume."""
+        with self.database.transaction() as connection:
+            connection.execute(
+                """
+                UPDATE collection_runs SET status='paused',current_activity=?,updated_at=?
+                WHERE status='queued' AND (? IS NULL OR id=?)
+                """,
+                (activity, utc_now(), run_id, run_id),
+            )
+
     def pause(self, run_id: int, activity: str) -> bool:
         """Pause a running job without falsely marking it finished."""
 
@@ -960,7 +972,7 @@ class RunStore:
                     """
                     UPDATE collection_run_items
                     SET status='paused',current_activity=?,finished_at=NULL,updated_at=?
-                    WHERE run_id=? AND item_type IN ('stage','session','document') AND status='running'
+                    WHERE run_id=? AND status='running'
                     """,
                     (activity[:2000], now, run_id),
                 )

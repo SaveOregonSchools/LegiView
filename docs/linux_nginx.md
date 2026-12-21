@@ -1,277 +1,174 @@
-# Fresh Ubuntu 24.04 installation behind Nginx
+# Protected Ubuntu installation
 
-This guide installs LegiView as a dedicated local service at `/opt/legiview` and
-publishes it through an existing Nginx server at `/legiview/`. Application code,
-the virtual environment, application configuration, SQLite data, and downloaded
-files all remain beneath `/opt/legiview`.
+Use this procedure for a **fresh** protected installation. Existing archives require
+the [migration, backup and rollback checklist](migration.md) first. Preserve private
+network restrictions. Never start a candidate server with production data for a test.
 
-The only system-wide registration is a systemd link for the checked-in service
-unit. This repository does not install, replace, or edit an Nginx configuration;
-the required location block is shown for an administrator to add to the existing
-server block.
+Use a supported Python 3.11+ environment for LegiView, a separate working UserMgr
+installation with the four-header session interface, and a reviewed client wheel.
+The example uses the fictional manager origin `https://manager.example.invalid`
+and a dedicated private HTTPS listener on the same host at port `7443`.
+Substitute your verified values consistently. See the [UserMgr integration guide](https://github.com/SaveOregonSchools/UserMgr/blob/main/docs/integration.md),
+[Nginx authorization module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html)
+and [Gunicorn deployment guide](https://docs.gunicorn.org/en/stable/deploy.html).
 
-LegiView listens only on `127.0.0.1`. Nginx removes `/legiview/` before proxying
-and supplies `X-Forwarded-Prefix: /legiview`. Werkzeug restores that prefix as
-WSGI `SCRIPT_NAME`, so Flask generates prefixed links with `url_for()`.
+## 1. Prepare the host and test a clean release
 
-## Assumptions
+These fresh-host commands assume an administrator shell, a private server, an
+existing correctly restricted Nginx installation and a reviewed release. Install
+Nginx separately if needed. Keep access closed until authorization checks pass.
 
-- You have a sudo-capable administrator account.
-- Nginx already serves the intended hostname.
-- `/opt/legiview` does not yet exist. If it does, use the update procedure below
-  rather than cloning over it.
-- TCP port `5055` is available on loopback. Another unused port can be selected
-  consistently in `.env` and the Nginx `proxy_pass` directive.
-
-The commands below use `brad` as the deployment-specific browser hostname only
-where a concrete health-check value is required. The application and supplied
-service do not hard-code that name.
-
-## 1. Install operating-system prerequisites
-
-```bash
-sudo apt update
-sudo apt install --yes ca-certificates curl git iproute2 python3 python3-venv
-```
-
-Nginx is not included in that command because this deployment targets the existing
-frontend. Before choosing the default backend port, check for another listener:
-
-```bash
-sudo ss -ltnp | grep ':5055 '
-```
-
-No output means the default port is currently unused.
-
-## 2. Create the service account and clone LegiView
-
-First check that the dedicated account does not already exist:
-
-```bash
-getent passwd legiview
-```
-
-On a fresh host, that command prints nothing. Create a system account with no login
-shell, then clone the repository. The code remains root-owned; only the runtime
-directories created later are writable by the service.
-
-```bash
-sudo useradd --system --user-group --no-create-home --home-dir /opt/legiview --shell /usr/sbin/nologin legiview
-sudo git clone --branch main --single-branch https://github.com/SaveOregonSchools/LegiView.git /opt/legiview
+```sh
+apt update
+apt install --yes ca-certificates curl git iproute2 python3 python3-venv
+nginx -V 2>&1 | grep -- --with-http_auth_request_module
+useradd --system --home-dir /opt/legiview --shell /usr/sbin/nologin legiview
+umask 0022
+git clone --branch main https://github.com/SaveOregonSchools/LegiView /opt/legiview
 cd /opt/legiview
+git rev-parse HEAD
+# Verify this is the reviewed revision before continuing.
+python3 -m venv .venv
+export USERMGR_CLIENT_URL=file:///private/wheels/usermgr_client-1.0.0-py3-none-any.whl
+.venv/bin/python -m pip install '.[server,test]' -r requirements-usermgr.txt
+.venv/bin/python -m pip check
+.venv/bin/python -c 'from usermgr_client import Revalidator, register_app, trusted_session'
+sudo -u legiview .venv/bin/python -B -m pytest -q -p no:cacheprovider
 ```
 
-If the GitHub repository requires authentication, clone it using the server's
-approved authenticated Git transport, then apply the same ownership and mode.
+Build the client with `python -m pip wheel --no-deps --wheel-dir /private/wheels /path/to/build-copy-of-UserMgr`
+in a separate build environment. Verify the artifact and use its actual file URI.
+Keep the manager application, database and encryption key out of the LegiView
+environment. The [test instructions](access.md#verification) cover the separate
+encrypted manager and proxy exercise.
 
-## 3. Create the virtual environment and run the offline suite
+## 2. Prepare private configuration
 
-Do not copy a Windows virtual environment to Linux. Build a new one on the server:
+Keep code, the virtual environment and units root-owned. The service needs write
+access to its own data and archive, including the parent directory of the SQLite
+file for its lock and sidecars. The unit protects home directories. Use locations
+outside them.
 
-```bash
+```sh
 cd /opt/legiview
-sudo python3 -m venv .venv
-sudo .venv/bin/python -m pip install --upgrade pip
-sudo .venv/bin/python -m pip install -e '.[server,test]'
-sudo .venv/bin/python -m pip check
-sudo chown -R root:legiview /opt/legiview
-sudo chmod -R a+rX,go-w /opt/legiview
-sudo chmod 0755 /opt/legiview
+install -d -o legiview -g legiview -m 0750 data archive
+install -d -o root -g legiview -m 0750 /etc/legiview
+install -d -o root -g root -m 0700 /etc/nginx/legiview
+install -o root -g root -m 0600 deploy/legiview.env.example /etc/legiview/service.env
 ```
 
-The `test` extra is installed because this fresh-install procedure verifies the
-checkout before starting it. Run the network-independent suite before creating the
-production `.env`, so production proxy settings cannot influence test requests:
+Edit the private service file. Match `USERMGR_ORIGIN`, `LEGIVIEW_ORIGIN` and the
+single hostname in `LEGIVIEW_TRUSTED_HOSTS`. Omit paths, trailing slashes and
+default port 443. Keep `LEGIVIEW_ACCESS_MODE=usermgr`, `LEGIVIEW_URL_PREFIX=/legiview`,
+proxy trust and secure cookies enabled, and debugging disabled. Replace
+`LEGIVIEW_SECRET_KEY` with an independent persistent random value generated
+with `secrets.token_hex(32)`. Keep TLS key logging disabled.
 
-```bash
-sudo -u legiview env PYTHONDONTWRITEBYTECODE=1 \
-  /opt/legiview/.venv/bin/python -m pytest -p no:cacheprovider
+Use the following once in a private root shell for the new **ingress** key.
+The app and Nginx need the same value. Never print the installed include or
+publish a full `nginx -T` dump.
+
+```sh
+umask 0077
+python3 - <<'PY'
+from pathlib import Path
+import secrets, shutil
+key = secrets.token_urlsafe(32)
+path = Path('/etc/legiview/proxy.key')
+with path.open('x') as f:
+    f.write(key + '\n')
+shutil.chown(path, user='legiview', group='legiview')
+with open('/etc/nginx/legiview/proxy-key.conf', 'x') as f:
+    f.write(f'proxy_set_header X-LegiView-Proxy "{key}";\n')
+PY
+umask 0022
 ```
 
-The ordinary automated suite does not contact Oregon Legislature services.
+Generate a **different** recheck credential in a new private directory with
+mode 0700 using the manager's server environment. This is an operator action,
+separate from app startup.
 
-## 4. Create writable storage and project-local configuration
+```sh
+python -m usermgr recheck-key legiview /private/new/legiview-recheck.key
+install -o legiview -g legiview -m 0600 /private/new/legiview-recheck.key /etc/legiview/recheck.key
+```
 
-```bash
+Protect the original through the approved secret store. Merge the printed
+`legiview` digest into `USERMGR_RECHECK_HASHES` and the mapping
+`"/legiview/":7443` into `USERMGR_APP_PORTS` on UserMgr. Preserve every existing
+entry. Use single quotes around each complete JSON object in a systemd environment
+file. Changing cookie modes affects other applications. Coordinate the manager
+restart, preserve the live encrypted database and verify sibling access and
+existing logins before continuing.
+
+## 3. Restrict the backend and configure HTTPS
+
+The [socket](../deploy/legiview.socket) gives only root and the trusted Nginx
+group access to the listener. Match the actual worker group. Never add the
+proxy account to the archive group. The [service](../deploy/legiview.service)
+runs one Gunicorn worker with threads, one mutation lock and one dispatcher.
+Do not use reload, preloading, overlapping processes or a second TCP listener.
+
+```sh
 cd /opt/legiview
-sudo install -d -o legiview -g legiview -m 0750 data archive
-sudo install -o root -g legiview -m 0640 deploy/legiview.env.example .env
-python3 -c 'import secrets; print(secrets.token_hex(32))'
-sudoedit /opt/legiview/.env
+install -m 0644 deploy/legiview.socket deploy/legiview.service /etc/systemd/system/
+systemd-analyze verify /etc/systemd/system/legiview.socket /etc/systemd/system/legiview.service
+systemctl daemon-reload
+systemctl enable --now legiview.socket legiview.service
+systemctl status legiview.socket legiview.service
+ss -lx | grep legiview
 ```
 
-Paste the generated 64-character value into `LEGIVIEW_SECRET_KEY`. For the current
-HTTP deployment at `http://brad/legiview/`, the important values are:
+Adapt [legiview.nginx.conf](../deploy/legiview.nginx.conf) in a private copy loaded
+once under `http {}`. It assumes TLS termination on a private loopback address.
+Set the certificate, exact authority including the app port, manager authority
+and internal UserMgr destination. For an existing private TLS terminator, use
+its protected loopback hop with strict peer, HTTPS and public Host checks and
+retain all installation-specific access controls. Do not trust a public forwarded
+header or expose the internal check, secret include or Unix socket.
 
-```dotenv
-LEGIVIEW_PROJECT_ROOT=/opt/legiview
-LEGIVIEW_DATABASE_PATH=data/legiview.sqlite3
-LEGIVIEW_ARCHIVE_ROOT=archive
-LEGIVIEW_HOST=127.0.0.1
-LEGIVIEW_PORT=5055
-LEGIVIEW_URL_PREFIX=/legiview
-LEGIVIEW_TRUST_PROXY=1
-LEGIVIEW_TRUSTED_HOSTS=brad
-LEGIVIEW_SECRET_KEY=replace-this-with-the-generated-value
-LEGIVIEW_SESSION_COOKIE_SECURE=0
-```
+Keep `location ^~ /legiview/` protected including the root, files, assets, exports
+and health. Keep the trailing slash on the socket proxy target and
+`X-Forwarded-Prefix /legiview`. The auth subrequest receives the original URI and
+browser cookie. Only verified identity headers, an allowlisted signed app cookie
+and necessary request headers reach LegiView. Never pass raw Authorization,
+SSO cookies or caller-supplied identity to the app. Disable caching and logging
+of query strings, credentials and headers. Audit sibling origins and remove old
+backend routes **before** granting access. Cookies can cross HTTPS ports.
 
-Use a comma-separated list when more than one exact browser hostname is valid.
-Do not enter a URL, wildcard, path, or scheme in `LEGIVIEW_TRUSTED_HOSTS`. Change
-`LEGIVIEW_SESSION_COOKIE_SECURE` to `1` when the public endpoint uses HTTPS.
+Validate with `nginx -t` before a controlled reload. Use the manager's actual
+HTTPS origin from the backend to check certificate trust and recheck reachability.
+Keep the candidate listener restricted to approved testers.
 
-Keep the database and archive on local storage. SQLite, advisory locking, and
-atomic file publication should not use NFS or another network share. The supplied
-unit's `ProtectHome=true` also means runtime paths should not be placed under
-`/home` without deliberately revising the sandbox policy.
+## 4. Register, verify and grant
 
-## 5. Register and start the systemd service
+1. In UserMgr's App registry verify that ID `legiview`, display name **LegiView**
+   and path `/legiview/` are available. Leave LegiView Search unchanged. Invite the
+   exact ID and path. If already registered, verify the existing record instead.
+2. In a private terminal run the standard client within the invitation window.
 
-The unit remains in the project at `deploy/legiview.service`. `systemctl link`
-registers that exact file instead of maintaining a second copied unit:
+   ```sh
+   /opt/legiview/.venv/bin/python -m usermgr_client \
+     --origin https://manager.example.invalid --app-id legiview --name LegiView --path /legiview/
+   ```
 
-```bash
-sudo systemctl link /opt/legiview/deploy/legiview.service
-sudo systemd-analyze verify /opt/legiview/deploy/legiview.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now legiview.service
-sudo systemctl status legiview.service --no-pager
-```
+   Enter the one-time token only at the hidden prompt. Check the registry before
+   retrying an uncertain submission. Approve the correct pending record with no
+   grants. The service never registers itself.
+3. Test anonymous requests, an unassigned login, and separate User and Admin
+   grants against the [matrix](access.md). Anonymous browser navigation should
+   redirect to the manager launch page. Anonymous API, file, static and CSV
+   requests must stay denied. Check prefix-safe links, role display, account,
+   sign-out and loss of access. Test disruptive failures and operations only in
+   isolation. Verify a sibling grant gives no LegiView access.
+4. Confirm `/legiview/health` through the authorized Admin path. Review
+   `journalctl -u legiview.service` privately. Assign only explicitly authorized
+   grants after sign-off. Maintain existing network restrictions.
 
-Confirm that Gunicorn is listening only on loopback:
+## Service maintenance
 
-```bash
-sudo ss -ltnp | grep ':5055 '
-```
-
-The listener must be `127.0.0.1:5055`, not `0.0.0.0:5055`. If startup fails, read
-the service log:
-
-```bash
-sudo journalctl -u legiview.service -n 100 --no-pager
-```
-
-Before changing Nginx, exercise the backend with the same trusted headers Nginx
-will provide:
-
-```bash
-curl --fail --show-error --silent \
-  --header 'X-Forwarded-For: 127.0.0.1' \
-  --header 'X-Forwarded-Host: brad' \
-  --header 'X-Forwarded-Proto: http' \
-  --header 'X-Forwarded-Prefix: /legiview' \
-  http://127.0.0.1:5055/health
-```
-
-The response should be JSON with `"status":"ok"` and the current schema version.
-Do not add a firewall rule for port `5055`; it is deliberately a loopback-only
-backend and Nginx is its public entry point.
-
-## 6. Add the location to the existing Nginx server
-
-Add these locations inside the existing `server { ... }` block that handles the
-public hostname. The trailing slash on `proxy_pass` is significant: it removes the
-matched `/legiview/` prefix before forwarding the request to Flask.
-
-```nginx
-location = /legiview {
-    return 308 /legiview/;
-}
-
-location ^~ /legiview/ {
-    proxy_pass http://127.0.0.1:5055/;
-    proxy_http_version 1.1;
-
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-Prefix /legiview;
-}
-```
-
-Validate the complete existing Nginx configuration before reloading it:
-
-```bash
-sudo nginx -t
-sudo systemctl reload nginx
-curl --fail --show-error http://brad/legiview/health
-curl --fail --silent http://brad/legiview/ | grep '/legiview/static/'
-curl --fail --show-error --silent --output /dev/null \
-  http://brad/legiview/static/app.css
-```
-
-Then open `http://brad/legiview/` in a browser. Generated navigation, forms,
-redirects, static assets, exports, APIs, and downloads should retain the prefix.
-
-## Service operation
-
-```bash
-sudo systemctl status legiview.service --no-pager
-sudo systemctl restart legiview.service
-sudo systemctl stop legiview.service
-sudo systemctl start legiview.service
-sudo journalctl -u legiview.service -f
-```
-
-LegiView intentionally uses one Gunicorn worker process. It owns one exclusive
-SQLite/archive mutation lock and one in-process durable-job dispatcher. Gunicorn
-threads and LegiView's bounded source workers provide concurrency inside that
-process; multiple Gunicorn workers, `--preload`, and overlapping service/CLI
-writers are unsupported.
-
-## Updating an existing `/opt/legiview` installation
-
-Stop the only writer first:
-
-```bash
-sudo systemctl stop legiview.service
-```
-
-With the service stopped, back up the SQLite database and irreplaceable archive
-data according to the host's normal backup procedure. Do not continue until that
-backup has completed. Then update with a fast-forward pull, refresh installed
-dependencies, reload the linked unit in case it changed, and restart:
-
-```bash
-sudo sh -c 'umask 0022 && git -C /opt/legiview pull --ff-only origin main'
-cd /opt/legiview
-sudo sh -c 'umask 0022 && cd /opt/legiview && .venv/bin/python -m pip install -e ".[server,test]"'
-sudo systemctl daemon-reload
-sudo systemctl start legiview.service
-sudo systemctl status legiview.service --no-pager
-curl --fail --show-error http://brad/legiview/health
-```
-
-Do not replace `/opt/legiview/.env` during an update. Database migrations run at
-application startup.
-
-## CLI smoke tests and locking
-
-The mutating CLI and web service deliberately share one exclusive ownership lock.
-Stop the service and run mutating commands as the service account so new files keep
-the correct ownership:
-
-```bash
-sudo systemctl stop legiview.service
-sudo -u legiview /opt/legiview/.venv/bin/python -m olis_archive collect-measure 2014R1 HB4111
-sudo -u legiview /opt/legiview/.venv/bin/python -m olis_archive archive-preflight --session 2014R1
-sudo systemctl start legiview.service
-```
-
-Live collection must follow the Oregon Legislature acceptable-use agreement. An
-all-history inventory is a full refresh and should be run only within the published
-full-refresh window and frequency limit.
-
-## Proxy and prefix security notes
-
-- Do not enable `LEGIVIEW_TRUST_PROXY` if clients can reach the backend port.
-- LegiView trusts exactly one forwarded proxy hop and requires the literal configured
-  `X-Forwarded-Prefix` value.
-- Proxy mode refuses to start without a non-placeholder persistent secret and an
-  explicit trusted-host allowlist.
-- The `legiview_session` cookie is scoped to `/legiview`, preventing collisions with
-  Flask applications mounted at other paths on the same hostname.
-- With proxy mode disabled and `LEGIVIEW_URL_PREFIX=/`, direct development continues
-  to work at `http://127.0.0.1:5055/`.
+Stop both `legiview.socket` and `legiview.service` during offline maintenance to
+prevent reactivation. Quiesce work first. Preserve the environment, credentials,
+archive marker, paths and ownership across release changes. Follow the
+[migration checklist](migration.md) for upgrades and rollback. Keep the
+single-writer lock and existing recovery controls intact.

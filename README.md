@@ -1,6 +1,6 @@
 # LegiView
 
-LegiView is a local Flask application for building a durable Oregon legislative data
+LegiView is a Flask research console for building a durable Oregon legislative data
 and document archive. It catalogs the supported Oregon legislative measures from
 session `2014R1` forward, reconciles testimony and historical presentations, and can
 then acquire validated payloads into ordinary files under a deterministic archive
@@ -15,6 +15,26 @@ The historical archive uses two separate, resumable workflows:
 
 Source access, parsing, persistence, downloading, workers, and Flask routes remain
 separate. The web UI and CLI use the same durable collection services.
+
+## Choose an access mode
+
+Set `LEGIVIEW_ACCESS_MODE` explicitly before serving web requests. A missing
+or unknown mode stops startup. Existing desktop users should **add**
+`LEGIVIEW_ACCESS_MODE=standalone` to the existing private `.env` and retain
+all paths and settings. The setup commands below copy an example only for a
+fresh installation.
+
+- **standalone** gives full access on a trusted personal machine. No UserMgr
+  package or account is needed. Use direct loopback only.
+- **usermgr** requires the reviewed UserMgr client, HTTPS, the private
+  Gunicorn socket and a session-aware authorizing proxy. Read the
+  [permission matrix](docs/access.md) and [protected deployment guide](docs/linux_nginx.md).
+  The former unauthenticated proxy configuration is unsupported.
+
+The home directory searches modules. Press `/` to focus the search, filter
+by category, or switch between cards and a list. Open **Measures** or
+**Documents** to search the archive. The **Archive Summary** module calculates
+totals on demand. Admins can jump directly to **Runs** to monitor collection.
 
 ## Before using Oregon legislative data
 
@@ -55,7 +75,7 @@ From PowerShell in the repository root:
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
-Copy-Item .env.example .env
+if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
 Start the application with:
@@ -76,7 +96,7 @@ or:
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -e '.[test]'
-cp .env.example .env
+test -e .env || cp .env.example .env
 .venv/bin/python -m olis_archive serve
 ```
 
@@ -86,44 +106,14 @@ Put global `--verbose` before the command when informational logs are useful. Th
 local web app accepts only loopback Host headers by default, which also protects
 against forged-host and DNS rebinding requests.
 
-For Ubuntu 24.04 deployment behind Nginx at `/legiview/`, install the optional
-`server` dependencies and use the supplied one-process Gunicorn/systemd files. The
-backend remains on `127.0.0.1`, trusts exactly one explicitly enabled proxy hop, and
-uses `X-Forwarded-Prefix` to generate prefix-safe navigation, forms, redirects,
-static files, exports, API endpoints, and downloads. See
-[docs/linux_nginx.md](docs/linux_nginx.md) for the complete fresh-host procedure,
-including prerequisites, cloning, permissions, project-local `/opt/legiview/.env`,
-systemd registration, the Nginx location block, health checks, logs, and updates.
-This repository does not install or modify Nginx configuration.
+For protected Ubuntu installations follow [the UserMgr deployment guide](docs/linux_nginx.md).
+The [migration and rollback checklist](docs/migration.md) covers existing archives.
+Do not expose the desktop server or run it against a database owned by a live service.
 
 ## Configuration
 
-The checked-in `.env.example` uses portable relative paths:
-
-```dotenv
-# Copy to .env or set these variables in your shell.
-# Optional base for relative paths. If omitted, LegiView uses the application root.
-# LEGIVIEW_PROJECT_ROOT=.
-
-LEGIVIEW_DATABASE_PATH=data/legiview.sqlite3
-LEGIVIEW_ARCHIVE_ROOT=archive
-
-LEGIVIEW_REQUEST_TIMEOUT=30
-LEGIVIEW_ODATA_WORKERS=1
-LEGIVIEW_DOWNLOAD_WORKERS=2
-LEGIVIEW_HTML_CONCURRENCY=1
-LEGIVIEW_MIN_FREE_SPACE_GB=5
-LEGIVIEW_INTER_REQUEST_DELAY=0.25
-LEGIVIEW_HOST=127.0.0.1
-LEGIVIEW_PORT=5055
-LEGIVIEW_DEBUG=0
-
-LEGIVIEW_URL_PREFIX=/
-LEGIVIEW_TRUST_PROXY=0
-# LEGIVIEW_TRUSTED_HOSTS=legiview.example.internal
-# LEGIVIEW_SECRET_KEY=replace-with-a-persistent-random-value
-LEGIVIEW_SESSION_COOKIE_SECURE=0
-```
+The [desktop example](.env.example) uses portable relative paths.
+The [server example](deploy/legiview.env.example) adds the protected settings.
 
 Relative database/archive paths resolve against the effective
 `LEGIVIEW_PROJECT_ROOT`, never the caller's working directory. With no overrides the
@@ -344,8 +334,10 @@ antivirus scanning, Office automation, OCR, or content extraction. See
 
 Run state is durable. Startup verifies the dedicated archive ownership marker,
 normalizes falsely active runs/items/downloads to `interrupted`, removes incomplete
-`.part` files only beneath that owned archive root, and enqueues work that was already
-queued. An interrupted run requires an explicit Resume. Already completed session
+`.part` files only beneath that owned archive root, and resumes dispatch of queued work in standalone
+mode. Protected mode holds queued work for explicit Admin resume, since login
+bindings do not survive a process restart. Loss of authorization during work
+also requests a durable pause. An interrupted run requires an explicit Resume. Already completed session
 items and valid files are skipped.
 
 Pause/cancel stops new historical document claims and retains completed work.
@@ -364,7 +356,7 @@ than racing startup recovery or archive changes. See
 
 ## Browse, status, operations, and exports
 
-The dashboard summarizes historical scope and archive health. **Session Status** at
+The Archive Summary shows historical scope and archive health. **Session Status** at
 `/session-status` gives per-session counts and drill-downs. Consolidated
 **Operations** at `/operations` separates Errors and Anomalies and supplies SQL
 filters. Measure, document, run, session, error, and anomaly lists are paginated for
@@ -389,7 +381,8 @@ The default automated suite is offline:
 .venv/bin/python -m pytest -q
 ```
 
-Live tests are explicitly gated and must follow the acceptable-use agreement. See
+See [integration testing](docs/access.md#verification) for the optional browser,
+client, encrypted sign-in and Linux proxy tests. Live tests are explicitly gated and must follow the acceptable-use agreement. See
 [docs/expanded_scope_validation.md](docs/expanded_scope_validation.md) for the v0.3
 measure/session/deployment checks, [docs/phase2_validation.md](docs/phase2_validation.md)
 for the original historical-archive evidence, and
@@ -398,11 +391,10 @@ ledger.
 
 ## Current boundaries
 
-LegiView remains a local, single-mutation-owner application. Phase 2 does not add a
-recurring scheduler, sist2 process/index management, OCR, AI/LLM analysis, semantic
-classification, natural-language search, graphs/scoring, an antivirus pipeline,
-PostgreSQL, Redis, Celery, multi-user authentication, cloud hosting, or destructive
-mirroring. The archive remains ordinary files suitable for an external sist2 index.
+The shared archive has one mutation owner and supports multiple readers.
+LegiView stores no personal investigations. The archive remains ordinary
+files suitable for external indexing. LegiView Search is an independent
+application and grant. This application does not administer its index or users.
 
 ## License
 

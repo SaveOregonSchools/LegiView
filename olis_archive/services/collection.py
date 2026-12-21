@@ -8,7 +8,7 @@ import json
 import logging
 import threading
 import time
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from ..config import AppConfig, DEFAULT_ALLOWED_DOWNLOAD_HOSTS
 from ..database import Database
@@ -34,6 +34,7 @@ from .historical_collection import (
     ClaimedPreparation,
     HistoricalCollectionService,
     HistoricalRunControl,
+    call_with_optional_cancellation,
 )
 from .historical_sources import SessionScope, require_supported_session_key
 from .odata import (
@@ -353,8 +354,10 @@ class CollectionService:
             )
         return run_id, matching_count
 
-    def historical_session_scope(self):  # noqa: ANN201
-        return self.historical.historical_session_scope()
+    def historical_session_scope(
+        self, *, cancellation_requested: Callable[[], bool] | None = None,
+    ) -> SessionScope:
+        return self.historical.historical_session_scope(cancellation_requested=cancellation_requested)
 
     def create_inventory_backfill_run(
         self,
@@ -534,6 +537,27 @@ class CollectionService:
         for row in rows:
             require_supported_session_key(str(row["session_key"]))
 
+    def _source(self, run_id: int, operation: Callable[..., Any], *args, **kwargs):
+        """Check on page/retry boundaries and discard results received after pause."""
+        self._check_canceled(run_id)
+        try:
+            return call_with_optional_cancellation(
+                operation, *args,
+                cancellation_requested=lambda: self.runs.should_abort_active_work(run_id),
+                **kwargs,
+            )
+        finally:
+            self._check_canceled(run_id)
+
+    def _active_rows(self, run_id: int, rows: Iterable):
+        """Bound persistence between control checks without a new SQL read per row."""
+        due = 0
+        for row in rows:
+            if time.monotonic() >= due:
+                self._check_canceled(run_id)
+                due = time.monotonic() + 0.25
+            yield row
+
     def collect_session(self, run_id: int, session_key: str, *, max_bills: int | None = None) -> dict[str, Any]:
         session_key = require_supported_session_key(session_key)
         self._check_canceled(run_id)
@@ -542,7 +566,9 @@ class CollectionService:
             session_key,
             item_key=f"{session_key}:load_session",
         )
-        measures = self.odata.get_measures(session_key, max_bills=int(max_bills) if max_bills else None)
+        measures = self._source(
+            run_id, self.odata.get_measures, session_key, max_bills=int(max_bills) if max_bills else None,
+        )
         self.runs.update_progress(
             run_id,
             item_id,
@@ -652,7 +678,9 @@ class CollectionService:
             item_key=stage_key("load_measure"),
             session_key=session_key,
         )
-        raw_measure = dict(known_measure) if known_measure is not None else self.odata.get_measure(session_key, prefix, number)
+        raw_measure = dict(known_measure) if known_measure is not None else self._source(
+            run_id, self.odata.get_measure, session_key, prefix, number,
+        )
         if not raw_measure:
             raise SourceRecordNotFound(f"OData measure {session_key}/{compact} was not found")
         measure = map_measure(raw_measure)
@@ -677,10 +705,11 @@ class CollectionService:
             item_key=stage_key("load_sponsors"),
             session_key=session_key,
         )
-        sponsor_rows = self.odata.for_measure(
+        sponsor_rows = self._source(
+            run_id, self.odata.for_measure,
             "MeasureSponsors", session_key, prefix, number, orderby="PrintOrder,MeasureSponsorId"
         )
-        for raw in sponsor_rows:
+        for raw in self._active_rows(run_id, sponsor_rows):
             mapped = map_sponsor(raw)
             display = (
                 legislator_names.get(mapped.display_code or "")
@@ -718,8 +747,11 @@ class CollectionService:
             item_key=stage_key("discover_committee_documents"),
             session_key=session_key,
         )
-        agenda_rows = self.odata.for_measure("CommitteeAgendaItems", session_key, prefix, number)
-        committee_doc_rows = self.odata.for_measure(
+        agenda_rows = self._source(
+            run_id, self.odata.for_measure, "CommitteeAgendaItems", session_key, prefix, number,
+        )
+        committee_doc_rows = self._source(
+            run_id, self.odata.for_measure,
             "CommitteeMeetingDocuments", session_key, prefix, number, orderby="MeetingDate,CommitteeMeetingDocumentId"
         )
         meeting_keys = {
@@ -727,14 +759,14 @@ class CollectionService:
             for row in [*agenda_rows, *committee_doc_rows]
             if (_text(row.get("CommitteCode")) or _text(row.get("CommitteeCode"))) and _text(row.get("MeetingDate"))
         }
-        meeting_rows = self._load_meetings(session_key, meeting_keys)
+        meeting_rows = self._load_meetings(run_id, session_key, meeting_keys)
         meeting_ids: dict[tuple[str, str], int] = {}
-        for raw in meeting_rows:
+        for raw in self._active_rows(run_id, meeting_rows):
             code = str(raw["CommitteeCode"])
             date = str(raw["MeetingDate"])
             record = _map_meeting(raw, committee_ids.get(code), committee_names.get(code))
             meeting_ids[(code, date)] = self.storage.upsert_committee_meeting(record, run_id=run_id)
-        for raw in agenda_rows:
+        for raw in self._active_rows(run_id, agenda_rows):
             code = _text(raw.get("CommitteCode")) or ""
             date = _text(raw.get("MeetingDate")) or ""
             self.storage.upsert_committee_agenda_item(
@@ -769,7 +801,10 @@ class CollectionService:
             item_key=stage_key("discover_floor_letters"),
             session_key=session_key,
         )
-        floor_rows = self.odata.for_measure("FloorLetters", session_key, prefix, number, orderby="LetterDate,FloorLetterId")
+        floor_rows = self._source(
+            run_id, self.odata.for_measure, "FloorLetters", session_key, prefix, number,
+            orderby="LetterDate,FloorLetterId",
+        )
         self.runs.update_progress(run_id, floor_item, len(floor_rows), f"Found {len(floor_rows)} floor letters")
 
         self._check_canceled(run_id)
@@ -780,15 +815,18 @@ class CollectionService:
             item_key=stage_key("discover_public_testimony"),
             session_key=session_key,
         )
-        public_rows = self.odata.for_measure(
+        public_rows = self._source(
+            run_id, self.odata.for_measure,
             "CommitteePublicTestimonies", session_key, prefix, number, orderby="CommTestId"
         )
         html_rows: list[ParsedTestimonyDocument] = []
         try:
-            html_response = self.olis_http.get_testimony_page(session_key, compact)
+            html_response = self._source(run_id, self.olis_http.get_testimony_page, session_key, compact)
             html_rows = parse_testimony_page(
                 html_response.text, page_url=html_response.url, expected_session=session_key
             )
+        except (CollectionCanceled, CollectionSuspended):
+            raise
         except Exception as exc:
             self.runs.record_error(
                 run_id,
@@ -857,7 +895,7 @@ class CollectionService:
         for document in normalized_documents:
             unique_documents[(document["source_entity_type"], str(document["source_id"]))] = document
         document_ids: list[int] = []
-        for document in unique_documents.values():
+        for document in self._active_rows(run_id, unique_documents.values()):
             document["bill_id"] = bill_pk
             if (
                 document.get("document_kind") in IN_SCOPE_DOWNLOAD_KINDS
@@ -1057,7 +1095,7 @@ class CollectionService:
             item_key=item_key,
             session_key=session_key,
         )
-        raw_session = self.odata.get_session(session_key)
+        raw_session = self._source(run_id, self.odata.get_session, session_key)
         if not raw_session:
             raise SourceRecordNotFound(f"OData session {session_key} was not found")
         self.storage.upsert_session(_map_session(raw_session), run_id=run_id)
@@ -1103,16 +1141,18 @@ class CollectionService:
                 f"or CreatedDate ge {source_date})"
             )
 
-        raw_legislators = self.odata.query(
+        raw_legislators = self._source(
+            run_id, self.odata.query,
             "Legislators", filter=reference_filter("legislators")
         )
-        raw_committees = self.odata.query(
+        raw_committees = self._source(
+            run_id, self.odata.query,
             "Committees", filter=reference_filter("committees")
         )
-        for raw in raw_legislators:
+        for raw in self._active_rows(run_id, raw_legislators):
             record = _map_legislator(raw)
             self.storage.upsert_legislator(record, run_id=run_id)
-        for raw in raw_committees:
+        for raw in self._active_rows(run_id, raw_committees):
             record = _map_committee(raw)
             self.storage.upsert_committee(record, run_id=run_id)
 
@@ -1162,11 +1202,14 @@ class CollectionService:
             committee_ids=committee_ids,
         )
 
-    def _load_meetings(self, session_key: str, keys: set[tuple[str | None, str | None]]) -> list[dict[str, Any]]:
+    def _load_meetings(
+        self, run_id: int, session_key: str, keys: set[tuple[str | None, str | None]],
+    ) -> list[dict[str, Any]]:
         expected = {(code, date) for code, date in keys if code and date}
         rows: list[dict[str, Any]] = []
         for code in sorted({code for code, _ in expected}):
-            candidates = self.odata.query(
+            candidates = self._source(
+                run_id, self.odata.query,
                 "CommitteeMeetings",
                 filter=f"SessionKey eq {odata_literal(session_key)} and CommitteeCode eq {odata_literal(code)}",
                 orderby="MeetingDate",
@@ -1188,7 +1231,7 @@ class CollectionService:
         summary = {"queued": 0, "downloaded": 0, "skipped": 0, "failed": 0, "bytes_downloaded": 0}
         work: list[tuple[dict[str, Any], int]] = []
         progress = 0
-        for document_id in document_ids:
+        for document_id in self._active_rows(run_id, document_ids):
             document = self.storage.get_document(document_id)
             if not document or not self._is_download_candidate(document):
                 continue
@@ -1286,10 +1329,10 @@ class CollectionService:
                         for pending in futures:
                             pending.cancel()
                         raise CollectionCanceled()
-                    if current_status == "interrupted":
+                    if current_status in {"paused", "interrupted"}:
                         for pending in futures:
                             pending.cancel()
-                        raise CollectionSuspended("interrupted")
+                        raise CollectionSuspended(current_status)
         return summary
 
     def _download_claimed_document(
@@ -1468,6 +1511,8 @@ class CollectionService:
                     )
                 try:
                     with self.database.transaction():
+                        if not already_claimed and self.runs.should_abort_active_work(run_id):
+                            raise DownloadInterrupted("Transfer paused before finalization.")
                         self._commit_download_result(
                             run_id,
                             document,
@@ -1522,8 +1567,14 @@ class CollectionService:
                         http_status=exc.status_code,
                         validation_status="invalid" if exc.code == "validation_failed" else "not_validated",
                     )
-                    delay = retry_delay_seconds(exc, attempt, policy)
-                    self.sleep(delay)
+                    # Retry-After can be an hour. Keep honoring it while
+                    # letting a pause, logout or shutdown stop the retry.
+                    remaining = retry_delay_seconds(exc, attempt, policy)
+                    while remaining > 0:
+                        self._check_canceled(run_id)
+                        delay = min(0.25, remaining)
+                        self.sleep(delay)
+                        remaining -= delay
                     self._check_canceled(run_id)
                     self.storage.queue_document(document_id)
                     if not self._claim_download_attempt(run_id, document):

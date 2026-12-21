@@ -5,6 +5,10 @@ import json
 from pathlib import Path
 from threading import Lock
 from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+
+import pytest
 
 from olis_archive.config import AppConfig
 from olis_archive.services.collection import CollectionService
@@ -13,7 +17,7 @@ from olis_archive.runtime import build_runtime
 from olis_archive.services.archive_paths import ARCHIVE_OWNERSHIP_MARKER
 from olis_archive.services.downloads import DownloadError, DownloadResult, LowDiskSpace
 from olis_archive.services.file_types import FileTypeDetection, FileValidation
-from olis_archive.services.olis_http import HTMLResponse
+from olis_archive.services.olis_http import HTMLResponse, OLISHTTPClient
 from olis_archive.services.runs import RunStore
 from olis_archive.services.storage import StorageService
 
@@ -309,6 +313,91 @@ class FakeDownloader:
 def _row_count(service: CollectionService, table: str) -> int:
     with service.database.connection() as connection:
         return int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+
+
+@pytest.mark.parametrize("stop_at", ["LegislativeSessions", "Measures", "MeasureSponsors", "CommitteeMeetings", "HTML"])
+def test_targeted_collection_stops_before_continuation_persistence_or_retry(tmp_path, fixture_dir, stop_at):
+    """Targeted collection uses the same cooperative stop as full inventory."""
+    measure = json.loads((fixture_dir / "measure_2026_sb1501.json").read_text(encoding="utf-8"))
+    fixture = FakeOData(measure)
+    calls, sleeps = [], []
+
+    def transport(url, headers, timeout):
+        key = urlsplit(url).path.rsplit("/", 1)[-1]
+        calls.append(key)
+        page = {"value": []}
+        if key == "LegislativeSessions":
+            page["value"] = [fixture.get_session("2026R1")]
+        if key == "Measures":
+            page["value"] = [measure]
+        if key == "CommitteeAgendaItems" and stop_at == "CommitteeMeetings":
+            page["value"] = [
+                {"CommitteCode": code, "MeetingDate": "2026-02-11T08:00:00"}
+                for code in ("AAA", "BBB")
+            ]
+        if key == stop_at:
+            assert service.runs.pause(run_id, "Authorization required")
+            if key == "MeasureSponsors":
+                page["@odata.nextLink"] = "MeasureSponsors?page=2"
+        return 200, {}, json.dumps(page).encode(), url
+
+    class Throttled:
+        def open(self, request, timeout):
+            calls.append("HTML")
+            raise HTTPError(request.full_url, 429, "Too many requests", {"Retry-After": "3600"}, None)
+
+    def pause_retry(seconds):
+        sleeps.append(seconds)
+        assert service.runs.pause(run_id, "Authorization required")
+
+    service = CollectionService(
+        AppConfig(database_path=tmp_path / "test.db", archive_root=tmp_path / "archive", inter_request_delay=0),
+        olis_http=OLISHTTPClient(opener=Throttled(), sleep=pause_retry, inter_request_delay=0),
+        downloader=FakeDownloader(),
+    )
+    service.odata.transport = transport
+    run_id = (
+        service.create_collect_session_run("2026R1") if stop_at == "HTML"
+        else service.create_collect_bill_run("2026R1", "SB1501")
+    )
+    assert service.execute_run(run_id) == "paused"
+    assert calls[-1] == stop_at and calls.count(stop_at) == 1
+    assert not service.runs.errors(run_id)
+    if stop_at == "LegislativeSessions":
+        assert _row_count(service, "sessions") == 0
+    if stop_at == "Measures":
+        assert _row_count(service, "bills") == 0
+    if stop_at == "HTML":
+        assert sleeps == [0.25]
+        items = service.runs.run_items(run_id)
+        bill = next(item for item in items if item["item_type"] == "bill")
+        assert bill["status"] == "paused"
+        service.runs.update_progress(run_id, bill["id"], 1, "Late progress")
+        assert service.runs.get_run(run_id)["current_activity"] == "Authorization required"
+
+
+def test_control_interrupts_payload_retry_after_without_another_transfer(tmp_path, fixture_dir):
+    measure = json.loads((fixture_dir / "measure_2026_sb1501.json").read_text(encoding="utf-8"))
+    waits = []
+
+    class Throttled(FakeDownloader):
+        def download_to_path(self, url, *args, **kwargs):
+            self.calls.append(url)
+            raise DownloadError("Temporary outage", retryable=True, retry_after_seconds=3600)
+
+    def pause(seconds):
+        waits.append(seconds)
+        service.runs.pause(run_id, "Authorization required")
+
+    service = CollectionService(
+        AppConfig(database_path=tmp_path / "test.db", archive_root=tmp_path / "archive",
+                  download_worker_count=1, inter_request_delay=0),
+        odata=FakeOData(measure), olis_http=FakeOLISHTTP(""), downloader=Throttled(), sleep=pause,
+    )
+    run_id = service.create_collect_bill_run("2026R1", "SB1501")
+    assert service.execute_run(run_id) == "paused"
+    assert waits == [0.25] and len(service.downloader.calls) == 1
+    assert service.runs.get_run(run_id)["current_activity"] == "Authorization required"
 
 
 def test_collect_bill_is_durable_idempotent_and_retries_only_failed_payloads(

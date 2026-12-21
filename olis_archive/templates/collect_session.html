@@ -3,14 +3,13 @@
 {% block title %}Collect a Session - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Legislative Collection</p>
-      <h2>Collect a Session</h2>
-      <p class="heading-summary">Collect Oregon bills, resolutions, and memorials from one explicitly selected session.</p>
+      {{ heading('calendar', 'Collect a Session') }}
+      <p class="heading-summary">Collect bills, resolutions and memorials for a single legislative session.</p>
     </div>
     <a class="button-link" href="{{ url_for('runs') }}">Run history</a>
-  </section>
+  </header>
 
   <div class="notice warning-note">
     <strong>Keep validation runs bounded.</strong>
@@ -22,19 +21,19 @@
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div>
         <label for="session_key">Legislative session</label>
-        <input id="session_key" name="session_key" list="session-options" value="{{ selected_session or '' }}" placeholder="2026R1" required autocomplete="off">
+        <input id="session_key" aria-describedby="session_key-hint" name="session_key" list="session-options" value="{{ selected_session or '' }}" placeholder="2026R1" required autocomplete="off">
         <datalist id="session-options">
           {% for session in sessions %}
             {% set session_value = session.session_key or session.key or session %}
             <option value="{{ session_value }}">{{ session.session_name or session.name or session_value }}</option>
           {% endfor %}
         </datalist>
-        <p class="field-note">Direct collection is limited to official sessions at or after the validated <code>2014R1</code> boundary.</p>
+        <p id="session_key-hint" class="field-note">Direct collection is limited to official sessions at or after the validated <code>2014R1</code> boundary.</p>
       </div>
       <div>
         <label for="max_bills">Maximum measures <span class="optional">optional</span></label>
-        <input id="max_bills" name="max_bills" type="number" min="1" value="{{ max_bills or '' }}" placeholder="For example, 10">
-        <p class="field-note">Leave blank only when you intend to collect the complete selected session.</p>
+        <input id="max_bills" aria-describedby="max_bills-hint" name="max_bills" type="number" min="1" value="{{ max_bills or '' }}" placeholder="For example, 10">
+        <p id="max_bills-hint" class="field-note">Leave blank only when you intend to collect the complete selected session.</p>
       </div>
       <div class="form-actions full">
         <button type="submit">Queue session collection</button>
@@ -44,7 +43,7 @@
   </section>
 
   <section class="guidance-card collection-guidance">
-    <h3>Responsible source use</h3>
+    <h2>Responsible source use</h2>
     <p>LegiView uses filtered OData requests, conservative worker counts, request pacing, and durable progress so a stopped run can resume without repeating completed work. Use Inventory Backfill for a multi-session metadata inventory.</p>
     <p class="guidance-note">The operator remains responsible for accepting and following the Oregon Legislature Open Data acceptable-use agreement.</p>
   </section>
@@ -52,7 +51,7 @@
   {% if recent_runs %}
     <section class="content-section">
       <div class="section-heading-row"><h2>Recent Session Runs</h2><a class="text-link" href="{{ url_for('runs') }}">All runs</a></div>
-      <div class="table-scroll"><table>
+      <div class="table-scroll" role="region" aria-label="Recent session runs" tabindex="0"><table>
         <thead><tr><th>Run</th><th>Session</th><th>Status</th><th>Stage</th><th>Measures</th><th>Errors</th><th>Started</th></tr></thead>
         <tbody>{% for run in recent_runs %}<tr>
           <td><a href="{{ url_for('run_detail', run_id=run.id) }}">#{{ run.id }}</a></td>

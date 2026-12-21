@@ -5,6 +5,15 @@ worker model as targeted Phase 1 collections. The browser is only a control/stat
 surface: closing it does not stop work. SQLite is the authority for what was queued,
 started, completed, skipped, failed, paused, canceled, or interrupted.
 
+## UserMgr authorization
+
+A protected job runs under the Admin login and grant that started or resumed it.
+Closing a tab leaves that login subject to the manager's expiration rules. Rechecks
+do not keep a login alive. On a failed check the worker requests a durable pause.
+In-flight work may take time to stop. After sign-in or service recovery, review
+the same run and resume with an active LegiView Admin grant. Never restart
+the service in standalone to bypass a failed check.
+
 ## One mutation owner
 
 Every process that can change collection state or archive files must acquire the
@@ -52,7 +61,8 @@ After obtaining the mutation lock and before workers start, LegiView:
 4. converts documents and versions left `downloading` to `interrupted`;
 5. removes untrusted/incomplete `.part` files only beneath that owned archive root,
    without following directory links; and
-6. enqueues work that was already durably `queued`.
+6. dispatches saved `queued` runs in standalone mode. In UserMgr mode the dispatcher
+   moves them to `paused` pending a new Admin authorization.
 
 An arbitrary nonempty directory cannot be claimed implicitly. Only an empty
 directory or an unmistakable marker-less legacy LegiView hierarchy can receive the

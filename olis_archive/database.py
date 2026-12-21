@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
-from typing import Iterator, Sequence
+from typing import Callable, Iterator, Sequence
 
 
 _MIGRATION_NAME = re.compile(r"^(?P<version>[0-9]+)_(?P<name>.+)\.sql$")
@@ -60,6 +60,10 @@ class Database:
         # lets nested calls join the bounded outer transaction without sharing
         # connections across worker threads.
         self._local = threading.local()
+        # Installed only on a protected web runtime. Keep the shared storage
+        # layer independent of Flask and UserMgr.
+        self.guard_query: Callable[[sqlite3.Connection], None] | None = None
+        self.check_commit: Callable[[], None] | None = None
 
     @property
     def is_memory(self) -> bool:
@@ -83,6 +87,8 @@ class Database:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(f"PRAGMA busy_timeout = {self.busy_timeout_ms:d}")
         connection.execute("PRAGMA synchronous = NORMAL")
+        if self.guard_query:
+            self.guard_query(connection)
         return connection
 
     @contextmanager
@@ -117,6 +123,8 @@ class Database:
             self._local.transaction_connection = connection
             try:
                 yield connection
+                if self.check_commit:
+                    self.check_commit()
             except BaseException:
                 connection.rollback()
                 raise

@@ -3,18 +3,42 @@
 {% block title %}Help and Data Sources - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading help-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Configuration</p>
-      <h2>Help and Data Sources</h2>
-      <p class="help-summary">LegiView is a local, provenance-first archive for Oregon bills, resolutions, and memorials. It provides durable historical inventory, explicit completeness, and a separately started archive downloader without destructive mirroring.</p>
+      {{ heading('help', 'Help and Data Sources') }}
+      <p class="heading-summary">Learn how to research Oregon legislation and check the source of each record.</p>
     </div>
+  </header>
+
+  <nav class="subnav" aria-label="Help topics">
+    <a href="#research">Research</a>
+    {% if is_admin %}
+      <a href="#historical">Historical archive</a>
+      <a href="#collecting">Targeted collection</a>
+      <a href="#runs">Runs and retry</a>
+      <a href="#settings-help">Settings</a>
+    {% endif %}
+    <a href="#archive">Archive safety</a>
+    <a href="#sources">Official sources</a>
+    <a href="#limits">Coverage</a>
+  </nav>
+
+  <section class="help-section" id="research">
+    <h2>Research a measure</h2>
+    <ol class="workflow-steps">
+      <li><div><strong>Find a measure.</strong><p>Use <a href="{{ url_for('bills') }}">Browse Measures</a> to search by number, title or sponsor. Enter the prefix and number together, for example <code>SB1501</code>. Choose a session to distinguish measures that share a number.</p></div></li>
+      <li><div><strong>Check the legislative record.</strong><p>Open the measure number to see its summary, sponsors, committee history and supporting documents. Under Documents, select a title to see the submitter, source, date and any archived versions.</p></div></li>
+      <li><div><strong>Compare testimony.</strong><p>In <a href="{{ url_for('documents') }}">Browse Documents</a>, filter by measure, submitter, organization or position. Apply your filters before exporting the matching records as CSV.</p></div></li>
+      <li><div><strong>Check coverage.</strong><p><a href="{{ url_for('session_status') }}">Session Status</a> shows the inventory and download counts separately. A document can have a record even when its file is unavailable. The sessions CSV includes all supported sessions in the archive.</p></div></li>
+    </ol>
+    {% if manager %}
+      <p class="status-note">Your LegiView role is <strong>{{ role }}</strong>. The archive is shared. Only LegiView Admins can collect data, manage runs or change settings. Use the account menu to manage your UserMgr account or sign out across apps.</p>
+    {% endif %}
   </section>
 
-  <nav class="subnav" aria-label="Help topics"><a href="#historical">Historical archive</a><a href="#collecting">Targeted collection</a><a href="#runs">Runs and retry</a><a href="#archive">Archive safety</a><a href="#sources">Official sources</a><a href="#settings-help">Settings</a><a href="#limits">Phase 2 limits</a></nav>
-
+  {% if is_admin %}
   <section class="help-section" id="historical">
-    <h3>Historical Inventory and Archive Download</h3>
+    <h2>Historical Inventory and Archive Download</h2>
     <ol class="workflow-steps">
       <li><div><strong>Resolve and select official sessions.</strong><p><a href="{{ url_for('inventory_backfill') }}">Inventory Backfill</a> scans the complete official LegislativeSessions catalogue, shows older unsupported sessions, and lets you choose an inclusive supported range using official chronology.</p></div></li>
       <li><div><strong>Build the inventory.</strong><p>The durable run catalogs supported Oregon measure types, reconciles OData and required OLIS displays, records anomalies and explicit completeness, and never silently downloads payloads.</p></div></li>
@@ -24,7 +48,7 @@
   </section>
 
   <section class="help-section" id="collecting">
-    <h3>Collecting a Measure</h3>
+    <h2>Collecting a Measure</h2>
     <ol class="workflow-steps">
       <li><div><strong>Choose the official session and measure.</strong><p>Enter a session key such as <code>2026R1</code> and an identifier such as <code>SB1501</code>, <code>HJR11</code>, or <code>SCR1</code>.</p></div></li>
       <li><div><strong>Follow the durable run.</strong><p>The run detail page shows explicit stages from session/reference loading through discovery, download, and finalization.</p></div></li>
@@ -35,25 +59,30 @@
   </section>
 
   <section class="help-section" id="runs">
-    <h3>Runs, Restarts, and Retry</h3>
-    <p>Collection and downloading happen in bounded background workers, not inside the browser request. Run state, current stage, counters, work items, and errors are persisted. If the process stops, work that had been active is normalized to an interrupted state rather than left falsely running.</p>
+    <h2>Runs, Restarts, and Retry</h2>
+    {% if manager %}
+      <p>LegiView checks your Admin grant while a job runs. If your login ends, your grant changes or UserMgr becomes unavailable, work pauses. After access returns, review paused and interrupted runs and select Resume. Queued work also needs a fresh Admin session after a server restart.</p>
+    {% endif %}
+    <p>Background workers save progress, work items and errors as they go. After an unexpected stop, check for interrupted runs and use Resume to continue them.</p>
     <p>Use <a href="{{ url_for('runs') }}">Run History</a> to inspect progress. Use <a href="{{ url_for('retry_failures') }}">Retry Failures</a> for retryable HTTP failures, interrupted downloads, low-space pauses after space is restored, or files later found missing locally.</p>
   </section>
+  {% endif %}
 
   <section class="help-section" id="archive">
-    <h3>Archive Layout and File Safety</h3>
-    <div class="folder-callout"><span>Example</span><code>&lt;archive_root&gt;/2026R1/SB1501/public_testimony/244133/document.pdf</code></div>
+    <h2>Archive and File Safety</h2>
+    {% if is_admin %}<div class="folder-callout"><span>Example</span><code>&lt;archive_root&gt;/2026R1/SB1501/public_testimony/244133/document.pdf</code></div>{% endif %}
     <ul class="help-list">
+      <li>LegiView does not scan files for malware. Treat PDFs and Office documents as untrusted even when validation succeeds.</li>
+      <li>When a document changes, the archive retains the earlier version.</li>
+      {% if is_admin %}
       <li>Downloads stream into a <code>.part</code> staging file and are atomically finalized only after validation.</li>
       <li>Every completed payload records its filename, byte count, MIME information, and relative archive path. Older stored SHA-256 values remain supported.</li>
-      <li>A changed payload is retained as another document version; earlier bytes are not silently overwritten.</li>
-      <li>Filenames and paths are sanitized for Windows and registered before any local open/reveal action.</li>
-      <li>LegiView does not execute downloaded content. Treat every PDF or Office file as untrusted.</li>
+      {% endif %}
     </ul>
   </section>
 
   <section class="help-section sources-section" id="sources">
-    <h3>Official Sources and Acceptable Use</h3>
+    <h2>Official Sources and Acceptable Use</h2>
     <p>Oregon Legislature OData is the preferred structured source. LegiView requests only known OLIS testimony pages where the displayed document list or historical presentation context must be reconciled. It is not a general-purpose crawler.</p>
     <div class="source-card-grid">
       <a class="source-card" href="https://www.oregonlegislature.gov/citizen_engagement/Pages/data.aspx" target="_blank" rel="noopener"><strong>Oregon Legislative Data</strong><span>Official API entry point and data model</span></a>
@@ -61,11 +90,12 @@
       <a class="source-card" href="https://olis.oregonlegislature.gov/" target="_blank" rel="noopener"><strong>OLIS</strong><span>Official measure pages and testimony displays</span></a>
       <a class="source-card" href="https://www.oregonlegislature.gov/citizen_engagement/Documents/OLODataAcceptableUseAgreement.pdf" target="_blank" rel="noopener"><strong>Acceptable-Use Agreement</strong><span>Read and agree before live collection</span></a>
     </div>
-    <div class="notice warning-note"><strong>Operator responsibility</strong><span>The operator confirmed that they reviewed and agreed to the Oregon Legislature Open Data agreement; no separate submission form was observed during the 2026-09-03 validation. Continue to follow the published terms, and use any official acceptance mechanism if one appears. LegiView does not automate acceptance, bypass access controls, evade rate limits, or conceal its User-Agent.</span></div>
+    {% if is_admin %}<div class="notice warning-note"><strong>Before collecting</strong><span>Review and agree to the Oregon Legislature’s current Open Data terms. Follow source limits and use any official acceptance process. LegiView cannot accept the agreement on your behalf.</span></div>{% endif %}
   </section>
 
+  {% if is_admin %}
   <section class="help-section" id="settings-help">
-    <h3>Settings Guidance</h3>
+    <h2>Settings Guidance</h2>
     <dl class="term-list">
       <div><dt>Archive root</dt><dd>Choose a durable location with enough capacity, normally outside this Git repository.</dd></div>
       <div><dt>Request timeout</dt><dd>Maximum time for a source request before it becomes a recorded failure.</dd></div>
@@ -77,9 +107,11 @@
     </dl>
     <a class="button-link" href="{{ url_for('settings') }}">Open settings</a>
   </section>
+  {% endif %}
 
   <section class="help-section compact-help-section" id="limits">
-    <h3>Phase 2 Boundaries</h3>
-    <p>Phase 2 does not schedule recurring syncs, operate sist2, run OCR or semantic analysis, scan payloads for malware, add cloud/multi-user hosting, or destructively mirror source removals. Files remain ordinary readable payloads under one archive root for separately managed search tooling.</p>
+    <h2>Coverage and search limits</h2>
+    <p>LegiView supports Oregon bills, resolutions and memorials beginning with the 2014 regular session. The archive reflects completed collection work. Check official sources for newer activity.</p>
+    <p>Searches here use archived metadata. Full-text indexing, OCR and recurring collection schedules are separate from LegiView. Access to this console does not grant access to LegiView Search.</p>
   </section>
 {% endblock %}

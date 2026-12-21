@@ -22,6 +22,7 @@ def phase2_app(tmp_path: Path):
     app = create_app(
         {
             "TESTING": True,
+            "LEGIVIEW_ACCESS_MODE": "standalone",
             "START_WORKER": False,
             "DATABASE_PATH": tmp_path / "data" / "legiview.sqlite3",
             "ARCHIVE_ROOT": tmp_path / "archive",

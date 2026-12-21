@@ -3,17 +3,20 @@
 {% block title %}Browse Documents - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Browse Archive</p>
-      <h2>Browse Documents</h2>
-      <p class="heading-summary">Filter discovered source records and inspect the retained file version and provenance.</p>
+      {{ heading('document', 'Browse Documents') }}
+      <p class="heading-summary">Find testimony, committee presentations and floor letters. Select a title to view its source and archived versions.</p>
     </div>
-    <div class="action-row"><a class="button-link" href="{{ url_for('retry_failures') }}">Retry failures</a><a class="button-link" href="{{ url_for('export_documents', session=filters.session, bill=filters.bill, kind=filters.kind, committee=filters.committee, submitter=filters.submitter, organization=filters.organization, position=filters.position, download_status=filters.download_status, source_presence=filters.source_presence, displayed_in_olis=filters.displayed_in_olis, failed_only='1' if filters.failed_only else '') }}">Export filtered CSV</a></div>
-  </section>
+    <div class="action-row">
+      {% if is_admin %}<a class="button-link" href="{{ url_for('retry_failures') }}">Retry failures</a>{% endif %}
+      <a class="button-link" href="{{ url_for('export_documents', session=filters.session, bill=filters.bill, kind=filters.kind, committee=filters.committee, submitter=filters.submitter, organization=filters.organization, position=filters.position, download_status=filters.download_status, source_presence=filters.source_presence, displayed_in_olis=filters.displayed_in_olis, failed_only='1' if filters.failed_only else '') }}">{{ icon('download') }}Export filtered CSV</a>
+    </div>
+  </header>
 
+  <a class="jump-to-results" href="#results">Skip to results {{ icon("arrow") }}</a>
   <section class="tool-surface accent-browse">
-    <form method="get" action="{{ url_for('documents') }}" class="filter-form document-filter-form">
+    <form method="get" action="{{ url_for('documents') }}" class="filter-form document-filter-form" role="search" aria-label="Documents">
       <div><label for="session">Session</label><select id="session" name="session"><option value="">All sessions</option>{% for session in session_options %}{% set value = session.session_key or session.key or session %}<option value="{{ value }}" {% if filters.session == value %}selected{% endif %}>{{ session.session_name or session.name or value }}</option>{% endfor %}</select></div>
       <div><label for="bill">Measure</label><input id="bill" name="bill" value="{{ filters.bill or '' }}" placeholder="HB4111 or HJR11"></div>
       <div><label for="kind">Document kind</label><select id="kind" name="kind"><option value="">All kinds</option>{% for kind in document_kinds %}<option value="{{ kind.value or kind }}" {% if filters.kind == (kind.value or kind) %}selected{% endif %}>{{ kind.label or (kind.value or kind)|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
@@ -25,25 +28,25 @@
       <div><label for="source_presence">Source presence</label><select id="source_presence" name="source_presence"><option value="">All states</option>{% for value in ['active','missing','unknown'] %}<option value="{{ value }}" {% if filters.source_presence == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></div>
       <div><label for="displayed_in_olis">Displayed in OLIS</label><select id="displayed_in_olis" name="displayed_in_olis"><option value="">Any / not applicable</option><option value="yes" {% if filters.displayed_in_olis == 'yes' %}selected{% endif %}>Yes</option><option value="no" {% if filters.displayed_in_olis == 'no' %}selected{% endif %}>No</option><option value="unknown" {% if filters.displayed_in_olis == 'unknown' %}selected{% endif %}>Unknown / unchecked</option></select></div>
       <div class="checkbox-field"><input id="failed_only" name="failed_only" type="checkbox" value="1" {% if filters.failed_only %}checked{% endif %}><label for="failed_only">Failed only</label></div>
-      <div class="form-actions full"><button type="submit">Apply filters</button><a class="button-link" href="{{ url_for('documents') }}">Clear</a></div>
+      <div class="form-actions full"><button type="submit">{{ icon('search') }}Apply filters</button><a class="button-link" href="{{ url_for('documents') }}">Clear</a></div>
     </form>
   </section>
 
-  <section class="content-section">
+  <section class="content-section" id="results" tabindex="-1">
     <div class="section-heading-row"><h2>Documents</h2><span class="status-note">{{ pagination.total or rows|length or 0 }} result{% if (pagination.total or rows|length or 0) != 1 %}s{% endif %}</span></div>
     {% if rows %}
-      <div class="table-scroll"><table class="documents-table">
-        <colgroup><col class="document-measure"><col class="document-kind"><col class="document-title"><col class="document-submitter"><col class="document-committee"><col class="document-position"><col class="document-presence"><col class="document-download"><col class="document-size"></colgroup>
-        <thead><tr><th>Session /<br>Measure</th><th>Kind</th><th>Title</th><th>Submitter</th><th>Committee /<br>Date</th><th>Position</th><th>Presence /<br>OLIS</th><th>Download</th><th>File Size</th></tr></thead>
+      <div class="table-scroll" role="region" aria-label="Documents" tabindex="0"><table class="documents-table">
+        <colgroup><col class="document-measure"><col class="document-title"><col class="document-kind"><col class="document-submitter"><col class="document-committee"><col class="document-position"><col class="document-presence"><col class="document-download"><col class="document-size"></colgroup>
+        <thead><tr><th>Session /<br>Measure</th><th>Title</th><th>Kind</th><th>Submitter</th><th>Committee /<br>Date</th><th>Position</th><th>Presence /<br>OLIS</th><th>Download</th><th>File Size</th></tr></thead>
         <tbody>{% for row in rows %}<tr>
           <td>{{ row.session_key }}<div><a href="{{ url_for('bill_detail', bill_id=row.bill_pk or row.bill_id) }}">{{ row.bill_id_display or row.bill_id_compact }}</a></div></td>
-          <td>{{ (row.document_kind or 'unknown')|replace('_', ' ')|title }}</td>
           <td class="title-cell"><a class="record-link" href="{{ url_for('document_detail', document_id=row.id) }}">{{ row.title or row.exhibit_title or row.remote_filename or 'Untitled document' }}</a><div class="table-note">{{ row.raw_document_type or row.source_section or '' }}</div></td>
+          <td>{{ (row.document_kind or 'unknown')|replace('_', ' ')|title }}</td>
           <td>{{ row.submitter or '—' }}{% if row.on_behalf_of %}<div class="table-note">For {{ row.on_behalf_of }}</div>{% endif %}</td>
           <td>{{ row.committee_name or row.committee_code or '—' }}<div class="table-note">{{ row.meeting_date or row.letter_date or '' }}</div></td>
           <td>{% if row.position %}<span class="position {{ row.position|lower }}">{{ row.position }}</span>{% else %}—{% endif %}</td>
           <td><span class="status {{ row.source_presence or 'unknown' }}">{{ row.source_presence or 'unknown' }}</span><div class="table-note">OLIS: {% if row.displayed_in_olis is sameas true or row.displayed_in_olis == 1 %}displayed{% elif row.displayed_in_olis is sameas false or row.displayed_in_olis == 0 %}not displayed{% else %}unknown / N/A{% endif %}</div></td>
-          <td><span class="status {{ row.download_status }}">{{ (row.download_status or 'unknown')|replace('_', ' ') }}</span>{% if row.last_error %}<div class="table-note error-text">{{ row.last_error }}</div>{% endif %}</td>
+          <td><span class="status {{ row.download_status }}">{{ (row.download_status or 'unknown')|replace('_', ' ') }}</span>{% if is_admin and row.last_error %}<div class="table-note error-text">{{ row.last_error }}</div>{% endif %}</td>
           <td>{% if row.downloaded_bytes is not none %}{{ row.downloaded_bytes|human_bytes }}{% elif row.probed_bytes is not none %}{{ row.probed_bytes|human_bytes }}<div class="table-note">remote probe</div>{% else %}—{% endif %}</td>
         </tr>{% endfor %}</tbody>
       </table></div>
@@ -54,7 +57,7 @@
         {% if pagination.next_url %}<a class="button-link" href="{{ pagination.next_url }}">Next</a>{% endif %}
       </nav>
     {% else %}
-      <div class="empty-state"><strong>No documents match these filters.</strong><p>Clear the filters or collect another measure.</p></div>
+      <div class="empty-state">{{ icon('search') }}<strong>No documents match these filters.</strong><p>Clear the filters or try another measure.</p></div>
     {% endif %}
   </section>
 {% endblock %}

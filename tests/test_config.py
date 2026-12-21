@@ -85,6 +85,7 @@ def test_app_factory_applies_uppercase_flask_host_and_port_overrides(
     app = create_app(
         {
             "TESTING": True,
+            "LEGIVIEW_ACCESS_MODE": "standalone",
             "START_WORKER": False,
             "PROJECT_ROOT": tmp_path,
             "DATABASE_PATH": tmp_path / "legiview.sqlite3",

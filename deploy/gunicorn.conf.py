@@ -20,27 +20,18 @@ def _web_threads() -> int:
     return value
 
 
-bind_host = os.environ.get("LEGIVIEW_HOST", "127.0.0.1").strip()
-if bind_host not in {"127.0.0.1", "::1", "localhost"}:
-    raise RuntimeError(
-        "The supplied production configuration only permits a loopback "
-        "LEGIVIEW_HOST; expose LegiView through the trusted reverse proxy"
-    )
+if os.environ.get("LEGIVIEW_ACCESS_MODE") != "usermgr":
+    raise RuntimeError("The service requires LEGIVIEW_ACCESS_MODE=usermgr")
 
-try:
-    bind_port = int(os.environ.get("LEGIVIEW_PORT", "5055"))
-except ValueError as exc:
-    raise RuntimeError("LEGIVIEW_PORT must be an integer") from exc
-if not 1 <= bind_port <= 65535:
-    raise RuntimeError("LEGIVIEW_PORT must be between 1 and 65535")
-
-bind_address = f"[{bind_host}]" if ":" in bind_host else bind_host
-bind = f"{bind_address}:{bind_port}"
+# The companion socket unit supplies the listener to Gunicorn. Never fall
+# back to TCP if the service is started outside systemd.
+bind = "unix:/run/legiview.sock"
+umask = 0o077
 workers = 1
 threads = _web_threads()
 worker_class = "gthread"
 preload_app = False
-accesslog = "-"
+accesslog = None
 errorlog = "-"
 capture_output = True
 timeout = 120
