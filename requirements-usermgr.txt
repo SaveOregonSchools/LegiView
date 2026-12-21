@@ -1,0 +1,3 @@
+-r requirements.txt
+# Absolute file URI of a wheel built from a reviewed UserMgr checkout.
+usermgr-client @ ${USERMGR_CLIENT_URL}

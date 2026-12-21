@@ -3,18 +3,17 @@
 {% block title %}Download Archive - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Safe payload acquisition</p>
-      <h2>Download Archive</h2>
-      <p class="heading-summary">Download eligible current payloads from the durable inventory. The selected sessions, filters, and creation-time cutoff are frozen in the run.</p>
+      {{ heading('download', 'Download Archive') }}
+      <p class="heading-summary">Choose sessions and document types, preview disk usage and download the selected files.</p>
     </div>
     <a class="button-link" href="{{ url_for('session_status') }}">Session status</a>
-  </section>
+  </header>
 
-  <div class="notice warning-note"><strong>Source-respectful operation</strong><span>Downloads use {{ worker_count }} bounded transfer workers, safe redirects, retries, <code>.part</code> staging, file validation, and the configured disk floor. Completed transfers are registered through a separate bounded finalization stage. Follow the Oregon Legislature's current <a href="https://www.oregonlegislature.gov/citizen_engagement/Documents/OLODataAcceptableUseAgreement.pdf" target="_blank" rel="noopener">acceptable-use requirements</a>.</span></div>
+  <div class="notice warning-note"><strong>Before downloading</strong><span>Review the Oregon Legislature’s <a href="https://www.oregonlegislature.gov/citizen_engagement/Documents/OLODataAcceptableUseAgreement.pdf" target="_blank" rel="noopener">acceptable-use requirements</a>. LegiView uses up to {{ worker_count }} concurrent transfer{{ '' if worker_count == 1 else 's' }} and pauses downloads when free space runs low.</span></div>
 
-  <section class="stat-grid compact" aria-label="Archive preflight">
+  <section class="stat-grid compact stat-quarters" aria-label="Archive preflight">
     <div class="stat"><span class="stat-label">Documents in scope</span><strong>{{ preflight.documents_in_scope }}</strong></div>
     <div class="stat"><span class="stat-label">Recorded downloaded</span><strong>{{ preflight.recorded_downloaded }}</strong></div>
     <div class="stat"><span class="stat-label">Pending / missing</span><strong>{{ preflight.pending_missing }}</strong></div>
@@ -26,17 +25,17 @@
   </section>
 
   {% if preflight.unknown_size_pending %}<div class="notice warning-note"><strong>Lower-bound estimate</strong><span>The known pending byte total excludes {{ preflight.unknown_size_pending }} document{% if preflight.unknown_size_pending != 1 %}s{% endif %} whose size is unknown. Runtime free-space reservations still protect the configured floor.</span></div>{% endif %}
-  {% if preflight.recorded_downloaded %}<div class="notice info-note"><strong>Background verification</strong><span>“Recorded downloaded” reflects database state, not this preflight's filesystem verification. Starting the run revalidates those current payloads in the background and safely skips files that still match; a scope containing only recorded downloads is therefore still meaningful.</span></div>{% endif %}
-  {% if blocked %}<div class="message error"><strong>Launch blocked by free-space protection.</strong> {{ block_reason }}</div>{% endif %}
+  {% if preflight.recorded_downloaded %}<div class="notice info-note"><strong>Background verification</strong><span>The preview uses recorded download status. {% if eligibility == 'retryable' %}Retry runs skip existing downloads.{% else %}The run will check existing files in the background and skip those that still match.{% endif %}</span></div>{% endif %}
+  {% if blocked %}<div class="message error" role="alert"><strong>{{ 'Preview failed.' if preview_error else 'Launch blocked by free-space protection.' }}</strong> {{ block_reason }}</div>{% endif %}
 
   <section class="two-column-sections content-section">
-    <div class="detail-card"><h3>Storage</h3><table class="key-table"><tbody>
+    <div class="detail-card"><h2>Storage</h2><table class="key-table"><tbody>
       <tr><th>Archive root</th><td><code>{{ archive_root }}</code></td></tr>
       <tr><th>Current disk free</th><td>{{ disk.free }}</td></tr>
       <tr><th>Minimum floor</th><td>{{ disk.floor_gb }} GB ({{ disk.floor }})</td></tr>
       <tr><th>Available above floor</th><td>{{ disk.usable }}</td></tr>
     </tbody></table></div>
-    <div class="detail-card"><h3>Run boundary</h3><p>LegiView records a <code>scope_cutoff_at</code> timestamp when Start is pressed. Documents discovered after that boundary cannot silently enter this run. Valid current payloads are verified/skipped; prior immutable versions are retained.</p></div>
+    <div class="detail-card"><h2>Run scope</h2><p>The preview covers {{ selected_sessions|length }} selected session{{ '' if selected_sessions|length == 1 else 's' }}. Preview again after changing your selection. When you start the run, LegiView fixes the scope and excludes documents discovered later. Earlier file versions are retained.</p></div>
   </section>
 
   <section class="content-section">
@@ -45,9 +44,13 @@
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="two-column-sections">
         <div class="detail-card">
-          <h3>Inventoried sessions</h3>
+          <h3 id="sessions-label">Inventoried sessions</h3>
           {% if sessions %}
-            <div class="choice-list">{% for row in sessions %}<label class="choice-row"><input type="checkbox" name="session_keys" value="{{ row.session_key }}" {% if row.session_key in selected_sessions %}checked{% endif %}><span><strong>{{ row.session_key }}</strong> — {{ row.session_name or 'Official session' }}<small>{{ (row.inventory_status or 'not_started')|replace('_', ' ') }}</small></span></label>{% endfor %}</div>
+            <div class="choice-list session-choices" role="group" aria-labelledby="sessions-label">
+              {% for row in sessions %}
+                <label class="choice-row"><input type="checkbox" name="session_keys" value="{{ row.session_key }}" {% if row.session_key in selected_sessions %}checked{% endif %}><span><strong>{{ row.session_key }}</strong> — {{ row.session_name or 'Official session' }}<small>{{ (row.inventory_status or 'not_started')|replace('_', ' ') }}</small></span></label>
+              {% endfor %}
+            </div>
           {% else %}
             <div class="empty-state compact-empty"><strong>No inventoried sessions yet.</strong><p>Complete or partially process an <a href="{{ url_for('inventory_backfill') }}">Inventory Backfill</a> first.</p></div>
           {% endif %}
@@ -56,9 +59,9 @@
           <h3>Eligibility</h3>
           <label class="choice-row"><input type="radio" name="eligibility" value="missing_pending" {% if eligibility != 'retryable' %}checked{% endif %}><span><strong>Missing / pending</strong><small>New, interrupted, missing-local, changed, and retryable current payloads.</small></span></label>
           <label class="choice-row"><input type="radio" name="eligibility" value="retryable" {% if eligibility == 'retryable' %}checked{% endif %}><span><strong>Retryable failures only</strong><small>Explicitly retry recoverable failures; terminal validation failures stay excluded.</small></span></label>
-          <h3 class="subheading">Optional document kinds</h3>
-          <p class="field-note">Leave every kind unchecked to use the archive-target defaults (testimony, presentations, and floor letters). Metadata-only other/unknown records remain excluded unless explicitly selected and downloadable.</p>
-          <div class="choice-grid">{% for kind in document_kinds %}<label class="choice-row compact-choice"><input type="checkbox" name="document_kinds" value="{{ kind }}" {% if kind in selected_kinds %}checked{% endif %}><span>{{ kind|replace('_', ' ')|title }}</span></label>{% endfor %}</div>
+          <h3 class="subheading" id="kinds-label">Optional document kinds</h3>
+          <p class="field-note" id="kinds-help">Leave all unchecked for testimony, presentations and floor letters. Select other or unknown records explicitly to include downloadable files in those groups.</p>
+          <div class="choice-grid" role="group" aria-labelledby="kinds-label" aria-describedby="kinds-help">{% for kind in document_kinds %}<label class="choice-row compact-choice"><input type="checkbox" name="document_kinds" value="{{ kind }}" {% if kind in selected_kinds %}checked{% endif %}><span>{{ kind|replace('_', ' ')|title }}</span></label>{% endfor %}</div>
         </div>
       </div>
       <div class="form-actions retry-actions">

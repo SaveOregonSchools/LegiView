@@ -27,6 +27,7 @@ def web_app(tmp_path: Path):
     app = create_app(
         {
             "TESTING": True,
+            "LEGIVIEW_ACCESS_MODE": "standalone",
             "START_WORKER": False,
             "PROJECT_ROOT": tmp_path,
             "DATABASE_PATH": database_path,
@@ -129,6 +130,7 @@ def test_app_factory_keeps_run_dispatcher_single_with_larger_configured_limits(
     app = create_app(
         {
             "TESTING": True,
+            "LEGIVIEW_ACCESS_MODE": "standalone",
             "START_WORKER": False,
             "DATABASE_PATH": tmp_path / "data" / "legiview.sqlite3",
             "ARCHIVE_ROOT": tmp_path / "archive",
@@ -164,6 +166,7 @@ def test_app_factory_database_override_never_opens_environment_database(
     app = create_app(
         {
             "TESTING": True,
+            "LEGIVIEW_ACCESS_MODE": "standalone",
             "START_WORKER": False,
             "DATABASE_PATH": override_database,
             "ARCHIVE_ROOT": override_archive,

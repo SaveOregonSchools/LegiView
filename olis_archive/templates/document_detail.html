@@ -3,21 +3,20 @@
 {% block title %}Document #{{ document.id }} - LegiView{% endblock %}
 
 {% block content %}
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ url_for('documents') }}">Documents</a><span>/</span>{% if bill %}<a href="{{ url_for('bill_detail', bill_id=bill.id) }}">{{ bill.bill_id_display or bill.bill_id_compact }}</a><span>/</span>{% endif %}<strong>#{{ document.id }}</strong></nav>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ url_for('documents') }}">Documents</a><span aria-hidden="true">/</span>{% if bill %}<a href="{{ url_for('bill_detail', bill_id=bill.id) }}">{{ bill.bill_id_display or bill.bill_id_compact }}</a><span aria-hidden="true">/</span>{% endif %}<strong>#{{ document.id }}</strong></nav>
 
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">{{ document.session_key }} · {{ document.bill_id_display or document.bill_id_compact }} · {{ (document.document_kind or 'unknown')|replace('_', ' ') }}</p>
-      <h2>{{ document.title or document.exhibit_title or document.remote_filename or 'Untitled document' }}</h2>
-      <p class="heading-summary">Source record #{{ document.source_document_id or document.source_id or '—' }}</p>
+      {{ heading('document', document.title or document.exhibit_title or document.remote_filename or 'Untitled document') }}
+      <p class="heading-summary">{{ document.session_key }} · {{ document.bill_id_display or document.bill_id_compact }} · {{ (document.document_kind or 'unknown')|replace('_', ' ')|title }} · Source record #{{ document.source_document_id or document.source_id or '—' }}</p>
     </div>
     <div class="action-row">
-      {% if document.local_action_url %}<a class="button-link primary" href="{{ document.local_action_url }}" target="_blank" rel="noopener">Open archived file</a>{% endif %}
-      {% if document.reveal_action_url %}<a class="button-link" href="{{ document.reveal_action_url }}">Reveal file</a>{% endif %}
+      {% if document.local_action_url %}<a class="button-link primary" href="{{ document.local_action_url }}" target="_blank" rel="noopener">{{ icon('document') }}Open archived file</a>{% endif %}
+      {% if is_admin and document.reveal_action_url %}<a class="button-link" href="{{ document.reveal_action_url }}">Reveal file</a>{% endif %}
       {% set document_source_url = document.source_url|official_source_url %}
       {% if document_source_url %}<a class="button-link" href="{{ document_source_url }}" target="_blank" rel="noopener">Open source</a>{% endif %}
     </div>
-  </section>
+  </header>
 
   <section class="stat-grid compact" aria-label="Document status">
     <div class="stat"><span class="stat-label">Download status</span><strong><span class="status {{ document.download_status }}">{{ (document.download_status or 'unknown')|replace('_', ' ') }}</span></strong></div>
@@ -28,11 +27,11 @@
     <div class="stat"><span class="stat-label">Displayed in OLIS</span><strong>{% if document.displayed_in_olis is sameas true or document.displayed_in_olis == 1 %}Yes{% elif document.displayed_in_olis is sameas false or document.displayed_in_olis == 0 %}No{% else %}Unknown / N/A{% endif %}</strong></div>
   </section>
 
-  {% if document.last_error %}<div class="message error"><strong>Last download error:</strong> {{ document.last_error }}{% if document.http_status %} (HTTP {{ document.http_status }}){% endif %}</div>{% endif %}
+  {% if is_admin and document.last_error %}<div class="message error"><strong>Last download error</strong> {{ document.last_error }}{% if document.http_status %} (HTTP {{ document.http_status }}){% endif %}</div>{% endif %}
 
   <section class="two-column-sections content-section">
     <div class="detail-card">
-      <h3>Source Metadata</h3>
+      <h2>Source Metadata</h2>
       <table class="key-table"><tbody>
         <tr><th>Session</th><td>{{ document.session_key }}</td></tr>
         <tr><th>Measure</th><td>{{ document.bill_id_display or document.bill_id_compact or '—' }}</td></tr>
@@ -48,7 +47,7 @@
       </tbody></table>
     </div>
     <div class="detail-card">
-      <h3>People and Meeting</h3>
+      <h2>People and Meeting</h2>
       <table class="key-table"><tbody>
         <tr><th>Submitter</th><td>{{ document.submitter or '—' }}</td></tr>
         <tr><th>On behalf of</th><td>{{ document.on_behalf_of or '—' }}</td></tr>
@@ -64,25 +63,26 @@
 
   {% if probe %}
     <section class="content-section detail-card">
-      <h3>Latest Remote-Size Probe</h3>
+      <h2>Latest Remote-Size Probe</h2>
       <table class="key-table"><tbody>
         <tr><th>Status / time</th><td>{{ probe.probe_status|replace('_', ' ') }} · {{ probe.probed_at }}</td></tr>
         <tr><th>HTTP status</th><td>{{ probe.http_status or '—' }}</td></tr>
-        <tr><th>Final URL</th><td>{% if probe.final_url %}<a href="{{ probe.final_url }}" target="_blank" rel="noopener">{{ probe.final_url }}</a>{% else %}—{% endif %}</td></tr>
+        {% set probe_url = probe.final_url|official_source_url %}
+        <tr><th>Final URL</th><td>{% if probe_url %}<a href="{{ probe_url }}" target="_blank" rel="noopener">{{ probe_url }}</a>{% elif is_admin and probe.final_url %}{{ probe.final_url }}{% else %}—{% endif %}</td></tr>
         <tr><th>Content type</th><td>{{ probe.content_type or '—' }}</td></tr>
         <tr><th>Content length</th><td>{% if probe.content_length is not none %}{{ probe.content_length|human_bytes }}{% else %}Unknown{% endif %}</td></tr>
         <tr><th>ETag / Last-Modified</th><td>{{ probe.etag or probe.last_modified or '—' }}</td></tr>
-        {% if probe.error_message %}<tr><th>Probe error</th><td class="error-text">{{ probe.error_class or 'Error' }}: {{ probe.error_message }}</td></tr>{% endif %}
+        {% if is_admin and probe.error_message %}<tr><th>Probe error</th><td class="error-text">{{ probe.error_class or 'Error' }} · {{ probe.error_message }}</td></tr>{% endif %}
       </tbody></table>
     </section>
   {% endif %}
 
   <section class="content-section detail-card">
-    <h3>Local Archive</h3>
+    <h2>Local Archive</h2>
     <table class="key-table"><tbody>
       <tr><th>Remote filename</th><td>{{ document.remote_filename or '—' }}</td></tr>
       <tr><th>Local filename</th><td>{{ document.local_filename or '—' }}</td></tr>
-      <tr><th>Relative path</th><td><code class="path-code">{{ document.local_relative_path or document.relative_path or '—' }}</code></td></tr>
+      {% if is_admin %}<tr><th>Relative path</th><td><code class="path-code">{{ document.local_relative_path or document.relative_path or '—' }}</code></td></tr>{% endif %}
       <tr><th>MIME type</th><td>{{ document.mime_type or '—' }}</td></tr>
       <tr><th>Advertised bytes</th><td>{{ document.advertised_bytes or '—' }}</td></tr>
       <tr><th>Downloaded bytes</th><td>{{ document.downloaded_bytes or '—' }}</td></tr>
@@ -95,7 +95,7 @@
   <section class="content-section">
     <h2>Retained Versions</h2>
     {% if versions %}
-      <div class="table-scroll"><table>
+      <div class="table-scroll" role="region" aria-label="Retained versions" tabindex="0"><table>
         <thead><tr><th>Observed</th><th>Status</th><th>Filename</th><th>Bytes</th><th>MIME</th><th>SHA-256</th><th>ETag / Last-Modified</th></tr></thead>
         <tbody>{% for version in versions %}<tr><td>{{ version.observed_at or version.created_at or '—' }}</td><td><span class="status {{ version.status }}">{{ (version.status or 'unknown')|replace('_', ' ') }}</span></td><td>{{ version.filename or version.local_filename or '—' }}</td><td>{{ version.byte_count or version.downloaded_bytes or '—' }}</td><td>{{ version.mime_type or '—' }}</td><td><code class="short-hash">{{ version.sha256 or '—' }}</code></td><td>{{ version.etag or version.last_modified or '—' }}</td></tr>{% endfor %}</tbody>
       </table></div>

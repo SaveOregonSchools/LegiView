@@ -254,10 +254,14 @@ class HistoricalCollectionService:
 
     # -- scope and run creation --------------------------------------------
 
-    def historical_session_scope(self) -> SessionScope:
+    def historical_session_scope(
+        self, *, cancellation_requested: Callable[[], bool] | None = None,
+    ) -> SessionScope:
         """Resolve scope from official chronology; never infer session suffixes."""
 
-        return resolve_historical_session_scope_from_odata(self.odata)
+        return resolve_historical_session_scope_from_odata(
+            self.odata, cancellation_requested=cancellation_requested,
+        )
 
     def create_inventory_backfill_run(
         self,
@@ -971,6 +975,7 @@ class HistoricalCollectionService:
         # never leave a newly advanced successful cursor without the matching
         # authoritative disappearance reconciliation.
         with self.database.transaction():
+            self._check_control(run_id)
             if result.authoritative_presence:
                 if plan.spec.entity_set == "Measures":
                     self.storage.reconcile_source_presence(
@@ -1242,7 +1247,7 @@ class HistoricalCollectionService:
             checked_at = _utc_now()
             pause_after_page_failure = False
             try:
-                response = _call_with_optional_cancellation(
+                response = call_with_optional_cancellation(
                     self.olis_http.get_testimony_page,
                     session_key,
                     compact,
@@ -1255,6 +1260,7 @@ class HistoricalCollectionService:
                     page_url=response.url,
                     expected_session=session_key,
                 )
+                self._check_control(run_id)
                 # A returned and parsed response proves connectivity even when
                 # its markup is anomalous. Parser anomalies are diagnosed by
                 # reconciliation and must not trip the source-outage breaker.
@@ -1353,6 +1359,7 @@ class HistoricalCollectionService:
             # high-testimony bills while also preventing a half-reconciled page
             # from becoming reusable after a crash.
             with self.database.transaction():
+                self._check_control(run_id)
                 for source_entity_type, result in family_results:
                     self._persist_reconciled_result(
                         run_id,
@@ -1494,7 +1501,7 @@ class HistoricalCollectionService:
                 document_id = int(row["id"])
                 last_id = document_id
                 try:
-                    result = _call_with_optional_cancellation(
+                    result = call_with_optional_cancellation(
                         self.size_probe.probe,
                         str(row["canonical_download_url"]),
                         cancellation_requested=lambda: self.runs.should_abort_active_work(
@@ -1522,6 +1529,7 @@ class HistoricalCollectionService:
                         source_url=str(row["canonical_download_url"]),
                     )
                     continue
+                self._check_control(run_id)
                 counts["probes_known" if result.size_known else "probes_unknown"] += 1
                 counts["known_remote_bytes"] += int(result.content_length or 0)
                 self.storage.record_document_probe(
@@ -1558,13 +1566,14 @@ class HistoricalCollectionService:
             "Validating the official OData metadata contract",
         )
         try:
-            xml, _headers, final_url = _call_with_optional_cancellation(
+            xml, _headers, final_url = call_with_optional_cancellation(
                 getter,
                 cancellation_requested=lambda: self.runs.should_abort_active_work(
                     run_id
                 ),
             )
             report = validate_odata_metadata(xml)
+            self._check_control(run_id)
             self.storage.record_source_fetch(
                 source_kind="odata_metadata",
                 source_url=final_url,
@@ -2257,10 +2266,11 @@ class HistoricalCollectionService:
             raise HistoricalRunControl(str(status))
 
 
-def _call_with_optional_cancellation(
+def call_with_optional_cancellation(
     function: Callable[..., Any],
     *args: Any,
     cancellation_requested: Callable[[], bool],
+    **kwargs: Any,
 ) -> Any:
     """Use cooperative run control only with explicitly compatible clients.
 
@@ -2280,8 +2290,9 @@ def _call_with_optional_cancellation(
         return function(
             *args,
             cancellation_requested=cancellation_requested,
+            **kwargs,
         )
-    return function(*args)
+    return function(*args, **kwargs)
 
 
 def _document_kinds(values: Iterable[str] | None) -> tuple[str, ...]:

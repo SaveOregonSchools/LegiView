@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import logging
 import queue
+import sqlite3
 import threading
 import time
+from typing import Callable
 
 from .collection import CollectionService
 
 
 LOGGER = logging.getLogger(__name__)
+Check = Callable[[], bool]
+REAUTHORIZE = "Admin authorization expired or unavailable. Resume from an authorized session."
 
 
 class CollectionWorkerManager:
@@ -22,8 +26,12 @@ class CollectionWorkerManager:
     racing one another for the same document state.
     """
 
-    def __init__(self, service: CollectionService) -> None:
+    def __init__(
+        self, service: CollectionService, *, capture_check: Callable[[], Check] | None = None,
+    ) -> None:
         self.service = service
+        self._capture_check = capture_check
+        self._checks: dict[int, Check] = {}
         self.worker_count = 1
         self._queue: queue.Queue[int | None] = queue.Queue()
         self._pending: set[int] = set()
@@ -40,6 +48,10 @@ class CollectionWorkerManager:
             self._threads = [thread for thread in self._threads if thread.is_alive()]
             if self._threads:
                 raise RuntimeError("collection workers have not finished stopping")
+            if self._capture_check and enqueue_existing:
+                # No previous process's authorization survives a restart.
+                self.service.runs.hold_queued(REAUTHORIZE)
+                enqueue_existing = False
             self._stopping = False
             self._started = True
             for number in range(self.worker_count):
@@ -61,14 +73,26 @@ class CollectionWorkerManager:
             for run_id in ids:
                 self.enqueue(run_id)
 
+    def resume(self, run_id: int) -> bool:
+        # A just-paused transfer can still be winding down. Do not let a
+        # subsequent login reset its state while the old worker still owns it.
+        with self._lock:
+            if run_id in self._pending or self._stopping:
+                raise ValueError("Work is still winding down. Try again shortly.")
+        if not self.service.requeue_run(run_id):
+            return False
+        return self.enqueue(run_id)
+
     def enqueue(self, run_id: int) -> bool:
         with self._lock:
             if self._stopping:
                 return False
             if run_id in self._pending:
                 return False
+            if self._capture_check:
+                self._checks[run_id] = self._capture_check()
             self._pending.add(run_id)
-        self._queue.put(run_id)
+            self._queue.put(run_id)
         return True
 
     def stop(self, *, wait: bool = True, timeout: float | None = 30.0) -> bool:
@@ -105,6 +129,7 @@ class CollectionWorkerManager:
                     with self._lock:
                         if queued_run_id not in self._active:
                             self._pending.discard(queued_run_id)
+                            self._checks.pop(queued_run_id, None)
                 self._queue.task_done()
 
         for _ in threads:
@@ -130,6 +155,7 @@ class CollectionWorkerManager:
                     if queued_run_id is not None:
                         with self._lock:
                             self._pending.discard(queued_run_id)
+                            self._checks.pop(queued_run_id, None)
                     self._queue.task_done()
         return not alive
 
@@ -142,6 +168,34 @@ class CollectionWorkerManager:
                 "alive": sum(thread.is_alive() for thread in self._threads),
             }
 
+    def _execute(self, run_id: int, check: Check | None) -> None:
+        if check is None:
+            self.service.execute_run(run_id, _already_claimed=True)
+            return
+        finished = threading.Event()
+
+        def monitor():
+            while not finished.wait(1):
+                if check():
+                    continue
+                # Use the same durable pause as the operator control. Once
+                # denied never resume automatically, even if access returns.
+                while not finished.is_set():
+                    try:
+                        self.service.runs.pause(run_id, REAUTHORIZE)
+                        return
+                    except sqlite3.OperationalError:
+                        LOGGER.error("Retrying authorization pause for run %s", run_id)
+                        finished.wait(0.1)
+
+        watcher = threading.Thread(target=monitor, name="legiview-recheck", daemon=True)
+        watcher.start()
+        try:
+            self.service.execute_run(run_id, _already_claimed=True)
+        finally:
+            finished.set()
+            watcher.join()
+
     def _worker(self) -> None:
         while True:
             run_id = self._queue.get()
@@ -149,6 +203,13 @@ class CollectionWorkerManager:
                 self._queue.task_done()
                 return
             try:
+                check = None
+                if self._capture_check:
+                    with self._lock:
+                        check = self._checks.pop(run_id, None)
+                    if check is None or not check():
+                        self.service.runs.hold_queued(REAUTHORIZE, run_id=run_id)
+                        continue
                 with self._lock:
                     should_run = not self._stopping
                     if should_run:
@@ -162,7 +223,7 @@ class CollectionWorkerManager:
                     else:
                         self._pending.discard(run_id)
                 if should_run:
-                    self.service.execute_run(run_id, _already_claimed=True)
+                    self._execute(run_id, check)
             except BaseException:
                 # execute_run normally persists exceptions itself; this guard keeps
                 # a daemon alive even if the guardrail itself encounters a bug.

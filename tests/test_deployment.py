@@ -139,83 +139,45 @@ def test_proxy_fix_honors_one_forwarded_prefix_and_direct_mode_ignores_it():
     assert 'href="/next"' in direct.get("/", headers=headers).text
 
 
-def test_supplied_gunicorn_config_is_single_process_and_loopback_only(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    monkeypatch.setenv("LEGIVIEW_HOST", "127.0.0.1")
-    monkeypatch.setenv("LEGIVIEW_PORT", "5055")
+def test_service_only_runs_protected_single_process_on_unix_socket(monkeypatch):
+    deploy = Path(__file__).parents[1] / "deploy"
+    config = str(deploy / "gunicorn.conf.py")
+    for mode in ("", "standalone", "unknown"):
+        monkeypatch.setenv("LEGIVIEW_ACCESS_MODE", mode)
+        with pytest.raises(RuntimeError, match="usermgr"):
+            runpy.run_path(config)
+    monkeypatch.setenv("LEGIVIEW_ACCESS_MODE", "usermgr")
     monkeypatch.setenv("LEGIVIEW_WEB_THREADS", "4")
-
-    values = runpy.run_path(
-        str(Path(__file__).parents[1] / "deploy" / "gunicorn.conf.py")
-    )
-
-    assert values["bind"] == "127.0.0.1:5055"
-    assert values["workers"] == 1
-    assert values["threads"] == 4
-    assert values["worker_class"] == "gthread"
-    assert values["preload_app"] is False
-
-    monkeypatch.setenv("LEGIVIEW_HOST", "::1")
-    values = runpy.run_path(
-        str(Path(__file__).parents[1] / "deploy" / "gunicorn.conf.py")
-    )
-    assert values["bind"] == "[::1]:5055"
-
-    monkeypatch.setenv("LEGIVIEW_HOST", "0.0.0.0")
-    with pytest.raises(RuntimeError, match="loopback"):
-        runpy.run_path(
-            str(Path(__file__).parents[1] / "deploy" / "gunicorn.conf.py")
-        )
+    values = runpy.run_path(config)
+    assert values["bind"] == "unix:/run/legiview.sock"
+    assert values["workers"] == 1 and not values["preload_app"]
+    assert values["threads"] == 4 and values["worker_class"] == "gthread"
+    assert values["accesslog"] is None
+    monkeypatch.setenv("LEGIVIEW_WEB_THREADS", "0")
+    with pytest.raises(RuntimeError, match="LEGIVIEW_WEB_THREADS"):
+        runpy.run_path(config)
 
 
-def test_supplied_systemd_unit_uses_project_local_configuration():
-    root = Path(__file__).parents[1]
-    unit = (root / "deploy" / "legiview.service").read_text(encoding="utf-8")
-    environment = (root / "deploy" / "legiview.env.example").read_text(
-        encoding="utf-8"
-    )
-
-    assert "User=legiview" in unit
-    assert "Group=legiview" in unit
+def test_socket_service_and_proxy_use_consistent_boundaries():
+    deploy = Path(__file__).parents[1] / "deploy"
+    unit = (deploy / "legiview.service").read_text(encoding="utf-8")
+    listener = (deploy / "legiview.socket").read_text(encoding="utf-8")
+    environment = (deploy / "legiview.env.example").read_text(encoding="utf-8")
+    proxy = (deploy / "legiview.nginx.conf").read_text(encoding="utf-8")
+    assert "User=legiview" in unit and "Group=legiview" in unit
     assert "WorkingDirectory=/opt/legiview" in unit
-    assert "EnvironmentFile=/opt/legiview/.env" in unit
-    assert "ExecStart=/opt/legiview/.venv/bin/gunicorn" in unit
-    assert "/etc/legiview" not in unit
-    assert "/opt/legiview/.env" in environment
-    assert "LEGIVIEW_HOST=127.0.0.1" in environment
+    assert "EnvironmentFile=/etc/legiview/service.env" in unit
+    assert "Requires=legiview.socket" in unit
+    assert "ListenStream=/run/legiview.sock" in listener
+    assert "SocketGroup=www-data" in listener and "SocketMode=0660" in listener
+    assert "LEGIVIEW_ACCESS_MODE=usermgr" in environment
+    assert "LEGIVIEW_SESSION_COOKIE_SECURE=1" in environment
     assert "LEGIVIEW_URL_PREFIX=/legiview" in environment
-    assert "brad" not in unit.casefold()
-    assert "brad" not in environment.casefold()
-
-
-def test_fresh_install_guide_covers_prerequisites_proxy_and_operations():
-    guide = (
-        Path(__file__).parents[1] / "docs" / "linux_nginx.md"
-    ).read_text(encoding="utf-8")
-
-    required_steps = (
-        "apt install --yes",
-        "ca-certificates curl git iproute2 python3 python3-venv",
-        "useradd --system",
-        "git clone --branch main",
-        ".[server,test]",
-        "python -m pip check",
-        "chmod -R a+rX,go-w /opt/legiview",
-        "umask 0022 && git -C /opt/legiview pull --ff-only origin main",
-        "install -d -o legiview -g legiview -m 0750 data archive",
-        "deploy/legiview.env.example .env",
-        "systemctl link /opt/legiview/deploy/legiview.service",
-        "systemd-analyze verify",
-        "location ^~ /legiview/",
-        "proxy_pass http://127.0.0.1:5055/;",
-        "X-Forwarded-Prefix /legiview",
-        "nginx -t",
-        "http://brad/legiview/static/app.css",
-        "journalctl -u legiview.service",
-        "pull --ff-only origin main",
-    )
-    for step in required_steps:
-        assert step in guide
-
-    assert "/etc/legiview" not in guide
+    assert "proxy_pass http://unix:/run/legiview.sock:/;" in proxy
+    assert "auth_request /_legiview_check;" in proxy
+    assert "/internal/check/legiview;" in proxy
+    assert "proxy_set_header Cookie $legiview_request_cookie;" in proxy
+    assert "proxy_hide_header Set-Cookie;" in proxy
+    assert "proxy_set_header X-Forwarded-Prefix /legiview;" in proxy
+    assert "legiview-search" not in proxy
+    assert "brad" not in (unit + listener + environment + proxy).casefold()

@@ -1,18 +1,21 @@
 [Unit]
 Description=LegiView Oregon legislative archive
 Wants=network-online.target
-After=network-online.target
+Requires=legiview.socket
+After=network-online.target legiview.socket
 
 [Service]
 Type=simple
 User=legiview
 Group=legiview
 WorkingDirectory=/opt/legiview
-EnvironmentFile=/opt/legiview/.env
+EnvironmentFile=/etc/legiview/service.env
+UnsetEnvironment=SSLKEYLOGFILE
+LimitCORE=0
 ExecStart=/opt/legiview/.venv/bin/gunicorn --config /opt/legiview/deploy/gunicorn.conf.py app:app
 Restart=on-failure
 RestartSec=5s
-TimeoutStopSec=45s
+TimeoutStopSec=90s
 KillSignal=SIGTERM
 UMask=0027
 NoNewPrivileges=true

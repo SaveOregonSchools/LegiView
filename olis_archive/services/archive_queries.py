@@ -202,21 +202,27 @@ class ArchiveQueries:
             (run_id,),
         )
 
-    def download_run_counts(self, run_id: int) -> dict[str, int]:
-        """Read live outcomes from the ledger, including runs from older workers.
+    def download_run_counts(
+        self, run_id: int, *, final_counts: Mapping[str, int] | None = None
+    ) -> dict[str, int]:
+        """Use the recorded final ledger totals, or count live and legacy items.
 
-        Run headers only receive document totals when the download loop ends.
-        Grouping durable items also avoids double-counting attempts after resume.
+        Reading a completed run's snapshot avoids regrouping potentially millions
+        of items on every directory visit. During a run the header is stale.
         """
-        rows = self._all(
-            """
-            SELECT status, COUNT(*) AS count FROM collection_run_items
-            WHERE run_id=? AND item_type='document'
-            GROUP BY status
-            """,
-            (run_id,),
-        )
-        counts = {row["status"]: int(row["count"]) for row in rows}
+        counts = final_counts
+        if not isinstance(counts, dict) or not all(
+            type(value) is int and value >= 0 for value in counts.values()
+        ):
+            rows = self._all(
+                """
+                SELECT status, COUNT(*) AS count FROM collection_run_items
+                WHERE run_id=? AND item_type='document'
+                GROUP BY status
+                """,
+                (run_id,),
+            )
+            counts = {row["status"]: int(row["count"]) for row in rows}
         return {
             "documents_recorded": sum(counts.values()),
             "documents_downloaded": counts.get("completed", 0),
@@ -592,7 +598,9 @@ class ArchiveQueries:
                 ).fetchone()[0]
             )
 
-    def document_export_query(self, filters: Mapping[str, Any]) -> tuple[str, list[Any]]:
+    def document_export_query(
+        self, filters: Mapping[str, Any], *, include_paths: bool = True
+    ) -> tuple[str, list[Any]]:
         where, params = self._document_filters(
             session_key=filters.get("session"),
             bill_id_compact=filters.get("bill"),
@@ -618,7 +626,7 @@ class ArchiveQueries:
                    d.source_url, d.canonical_download_url AS download_url,
                    CASE d.displayed_in_olis WHEN 1 THEN 'yes' WHEN 0 THEN 'no'
                         ELSE 'unknown' END AS displayed_in_olis,
-                   d.source_presence, d.local_relative_path, d.download_status,
+                   d.source_presence, {"d.local_relative_path," if include_paths else ""} d.download_status,
                    d.downloaded_bytes AS current_payload_bytes, d.sha256
             FROM documents d JOIN bills b ON b.id=d.bill_id
             {where_sql}

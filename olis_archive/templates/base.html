@@ -1,56 +1,86 @@
+{% macro icon(name) -%}
+  <svg class="icon" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+{% macro heading(key, label) -%}
+  <h1 class="page-heading"><span class="tile-icon" data-icon="{{ key }}">{{ icon(key) }}</span>{{ label }}</h1>
+{%- endmacro %}
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="legiview-base-url" content="{{ app_base_url or url_for('home') }}">
-    <title>{% block title %}LegiView{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-    {% block head_extra %}{% endblock %}
-  </head>
-  <body data-app-base-url="{{ app_base_url or url_for('home') }}">
-    <header class="site-header">
-      <div class="brand">
-        <a class="home-mark" href="{{ url_for('home') }}" aria-label="LegiView home">L</a>
-        <div>
-          <h1>LegiView</h1>
-          <p class="subtitle">Oregon legislative data and document archive</p>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="legiview-base-url" content="{{ app_base_url or url_for('home') }}">
+  <title>{% block title %}LegiView{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='menu.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='screens.css') }}">
+  <script defer src="{{ url_for('static', filename='console.js') }}"></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body data-app-base-url="{{ app_base_url or url_for('home') }}">
+<a class="skip" href="#main">Skip to content</a>
+{% set organization_url = "https://www.saveoregonschools.com/" %}
+{% set source_url = "https://github.com/SaveOregonSchools/LegiView" %}
+<header class="site-header">
+  <div class="wrap masthead">
+    <a class="home-link" href="{{ url_for('home') }}"{% if request.endpoint != 'home' %} aria-label="LegiView home"{% endif %}>
+      <span class="app-mark">{{ icon('landmark') }}</span>LegiView
+    </a>
+    <nav aria-label="Main">
+      {% for endpoint, label, glyph, current in [
+        ('home', 'Modules', 'grid', ['home']),
+        ('bills', 'Measures', 'law', ['bills', 'bill_detail']),
+        ('documents', 'Documents', 'document', ['documents', 'document_detail']),
+        ('runs', 'Runs', 'activity', ['runs', 'run_detail', 'operations', 'retry_failures'])
+      ] if is_admin or endpoint != 'runs' %}
+        <a href="{{ url_for(endpoint) }}"{% if request.endpoint in current %} aria-current="page"{% endif %}>{{ icon(glyph) }}{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% if manager %}
+    <details class="user-menu">
+      <summary aria-label="UserMgr account menu, {{ role }}">
+        <span class="user-initial" aria-hidden="true">{{ icon('people') }}</span>
+        <span class="user-role">{{ role }}</span>
+      </summary>
+      <div class="surface">
+        <div class="user-identity">LegiView · {{ role }}</div>
+        <a href="{{ manager }}/usermgr/account">My account</a>
+        <a href="{{ manager }}/usermgr/signout">Sign out</a>
+      </div>
+    </details>
+    {% else %}
+    <span class="user-role standalone">Standalone</span>
+    {% endif %}
+    <a class="brand-link" href="{{ organization_url }}" aria-label="Save Oregon Schools website">
+      <img class="brand-logo" src="{{ url_for('static', filename='save-oregon-schools-logo.png') }}" alt="Save Oregon Schools">
+    </a>
+  </div>
+</header>
+<main id="main">
+  {% block banner %}{% endblock %}
+  <div class="wrap workspace">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="messages" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="message {{ category }}">{{ message }}</div>
+          {% endfor %}
         </div>
-      </div>
-      <div class="header-actions">
-        <nav class="nav-links" aria-label="Main navigation">
-          <a{% if request.endpoint == 'home' %} class="active"{% endif %} href="{{ url_for('home') }}">Home</a>
-          <a{% if request.endpoint in ['bills', 'documents', 'session_status'] %} class="active"{% endif %} href="{{ url_for('session_status') }}">Archive</a>
-          <a{% if request.endpoint in ['runs', 'run_detail', 'operations', 'retry_failures'] %} class="active"{% endif %} href="{{ url_for('operations') }}">Operations</a>
-          <a{% if request.endpoint == 'help_page' %} class="active"{% endif %} href="{{ url_for('help_page') }}">Help</a>
-          <a{% if request.endpoint == 'settings' %} class="active"{% endif %} href="{{ url_for('settings') }}">Settings</a>
-        </nav>
-        <a class="brand-link" href="https://www.saveoregonschools.com/" target="_blank" rel="noopener" aria-label="Save Oregon Schools website">
-          <img class="brand-logo" src="{{ url_for('static', filename='save-oregon-schools-logo.png') }}" alt="Save Oregon Schools">
-        </a>
-      </div>
-    </header>
-
-    <main id="main-content">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-          <div class="messages" role="status" aria-live="polite">
-            {% for category, message in messages %}
-              <div class="message {{ category }}">{{ message }}</div>
-            {% endfor %}
-          </div>
-        {% endif %}
-      {% endwith %}
-      {% block content %}{% endblock %}
-    </main>
-
-    <footer class="footer">
-      Copyright &copy; {{ year or current_year or 2026 }} Save Oregon Schools, LLC.
-      <a href="https://www.saveoregonschools.com/" target="_blank" rel="noopener">saveoregonschools.com</a>
-      <span aria-hidden="true">|</span>
-      <a href="{{ url_for('help_page') }}">Data sources and acceptable use</a>
-      <span aria-hidden="true">|</span>
-      <a href="https://github.com/SaveOregonSchools/LegiView" target="_blank" rel="noopener">Source code</a>
-    </footer>
-  </body>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </div>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span>Copyright &copy; {{ year }} Save Oregon Schools, LLC.</span>
+    <a href="{{ organization_url }}">www.saveoregonschools.com</a>
+    <a href="{{ url_for('help_page') }}">Help &amp; data sources</a>
+    <a href="{{ source_url }}">Source code</a>
+    <a href="{{ source_url }}/blob/main/LICENSE">AGPLv3 license</a>
+    <a href="{{ source_url }}/blob/main/TRADEMARKS.md">Trademark notice</a>
+  </div>
+</footer>
+</body>
 </html>

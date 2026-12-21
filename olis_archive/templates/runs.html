@@ -3,28 +3,28 @@
 {% block title %}Run History - LegiView{% endblock %}
 
 {% block content %}
-  <section class="page-heading">
+  <header class="screen-heading">
     <div>
-      <p class="eyebrow">Operations</p>
-      <h2>Collection Run History</h2>
-      <p class="heading-summary">Persistent measure and session work remains visible across application restarts.</p>
+      {{ heading('history', 'Collection Run History') }}
+      <p class="heading-summary">Check progress, review past runs or open a run to pause, cancel or resume it.</p>
     </div>
     <div class="action-row"><a class="button-link primary" href="{{ url_for('inventory_backfill') }}">Inventory Backfill</a><a class="button-link" href="{{ url_for('download_archive') }}">Download Archive</a><a class="button-link" href="{{ url_for('retry_failures') }}">Retry failures</a></div>
-  </section>
+  </header>
 
+  <a class="jump-to-results" href="#results">Skip to results {{ icon("arrow") }}</a>
   <section class="tool-surface accent-operations">
     <form method="get" action="{{ url_for('runs') }}" class="filter-form run-filter-form">
       <div><label for="run_type">Run type</label><select id="run_type" name="run_type"><option value="">All types</option>{% for value in ['inventory_backfill','download_archive','collect_bill','collect_session','retry_failures'] %}<option value="{{ value }}" {% if filters.run_type == value %}selected{% endif %}>{{ value|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
       <div><label for="status">Status</label><select id="status" name="status"><option value="">All statuses</option>{% for value in ['queued', 'running', 'completed', 'completed_with_errors', 'failed', 'paused', 'canceled', 'interrupted'] %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
       <div><label for="scope">Session or measure</label><input id="scope" name="scope" value="{{ filters.scope or '' }}" placeholder="2026R1, SB1501, or HJR11"></div>
-      <div class="form-actions"><button type="submit">Apply filters</button><a class="button-link" href="{{ url_for('runs') }}">Clear</a></div>
+      <div class="form-actions"><button type="submit">{{ icon('search') }}Apply filters</button><a class="button-link" href="{{ url_for('runs') }}">Clear</a></div>
     </form>
   </section>
 
-  <section class="content-section">
+  <section class="content-section" id="results" tabindex="-1">
     <div class="section-heading-row"><h2>Runs</h2><span class="status-note">{{ pagination.total or rows|length or 0 }} result{% if (pagination.total or rows|length or 0) != 1 %}s{% endif %}</span></div>
     {% if rows %}
-      <div class="table-scroll"><table>
+      <div class="table-scroll" role="region" aria-label="Collection runs" tabindex="0"><table>
         <thead><tr><th>Run</th><th>Type</th><th>Scope</th><th>Status</th><th>Stage</th><th>Progress</th><th>Documents</th><th>Errors</th><th>Queued</th><th>Finished</th></tr></thead>
         <tbody>{% for run in rows %}<tr>
           <td><a class="record-link" href="{{ url_for('run_detail', run_id=run.id) }}">#{{ run.id }}</a></td>

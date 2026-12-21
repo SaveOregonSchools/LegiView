@@ -25,6 +25,7 @@ from flask import (
     Response,
     abort,
     flash,
+    g,
     redirect,
     render_template,
     request,
@@ -34,6 +35,7 @@ from flask import (
     url_for,
 )
 
+from .access import configured_gateway, install_access
 from .config import (
     AppConfig,
     DEFAULT_ALLOWED_DOWNLOAD_HOSTS,
@@ -149,6 +151,10 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         ),
     )
 
+    gateway = configured_gateway(
+        supplied, web_deployment,
+        debug=bool(service_overrides.get("debug", environment_config.debug)),
+    )
     runtime = build_runtime(
         config=environment_config,
         overrides=service_overrides,
@@ -181,11 +187,17 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         LEGIVIEW_SECRET_KEY_CONFIGURED=secret_configured,
     )
     apply_proxy_fix(app, enabled=trust_proxy)
+    install_access(app, gateway)
+    if gateway:
+        runtime.database.guard_query = gateway.guard_query
+        runtime.database.check_commit = gateway.check_commit
 
     # A durable run owns its configured internal concurrency limits.  The outer
     # dispatcher stays singular so independently queued runs cannot multiply
     # those limits or race shared document state.
-    manager = CollectionWorkerManager(runtime.collection)
+    manager = CollectionWorkerManager(
+        runtime.collection, capture_check=gateway.capture_job_check if gateway else None,
+    )
     state: dict[str, Any] = {"runtime": runtime, "workers": manager}
     app.extensions["legiview"] = state
     if app.config["START_WORKER"]:
@@ -210,35 +222,15 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     app.jinja_env.globals["csrf_token"] = _csrf_token
 
     @app.before_request
-    def require_expected_proxy_prefix() -> None:
-        if not app.config["LEGIVIEW_TRUST_PROXY"]:
-            return
-        expected = str(app.config["LEGIVIEW_URL_PREFIX"])
-        forwarded = request.headers.get("X-Forwarded-Prefix")
-        # ProxyFix has already copied this trusted header verbatim into
-        # SCRIPT_NAME.  Validate the canonical spelling exactly: normalizing
-        # here would allow values such as ``//legiview//`` to pass while they
-        # still produce scheme-relative links and redirects.
-        actual = request.script_root
-        if forwarded != expected or actual != expected:
-            abort(
-                400,
-                description=(
-                    "The trusted reverse proxy did not supply the configured "
-                    "LegiView URL prefix."
-                ),
-            )
-
-    @app.before_request
     def require_csrf_token() -> None:
-        if request.method != "POST":
+        if request.method != "POST" or request.endpoint is None:
             return
         expected = session.get(CSRF_SESSION_KEY)
-        supplied = request.form.get(CSRF_SESSION_KEY)
+        tokens = request.form.getlist(CSRF_SESSION_KEY)
         if (
             not isinstance(expected, str)
-            or not isinstance(supplied, str)
-            or not hmac.compare_digest(expected, supplied)
+            or len(tokens) != 1
+            or not hmac.compare_digest(expected.encode(), tokens[0].encode())
         ):
             abort(400, description="The form security token is missing or invalid.")
 
@@ -254,6 +246,16 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     def home():
         active, _ = current()
         queries = ArchiveQueries(active.database)
+        # The archive totals involve full-table aggregates. Run them only
+        # when a reader asks to see the summary, never on directory visits.
+        stats = archive_summary(active, queries) if request.args.get("summary") == "1" else None
+        recent = [
+            _present_run(row, queries=queries)
+            for row in active.collection.runs.list_runs(8)
+        ] if g.is_admin else []
+        return render_template("home.html", stats=stats, recent_runs=recent)
+
+    def archive_summary(active: Runtime, queries: ArchiveQueries):
         raw_stats = queries.dashboard_stats()
         stats = {
             "sessions": raw_stats.get("sessions_in_scope", 0),
@@ -269,16 +271,13 @@ def create_app(config_overrides: dict | None = None) -> Flask:
             "known_remote_bytes": _human_bytes(raw_stats.get("known_remote_bytes", 0)),
             "known_size_documents": raw_stats.get("known_size_documents", 0),
             "unknown_size_documents": raw_stats.get("unknown_size_documents", 0),
-            "disk_free": _human_bytes(_disk_free(active.config.archive_root)),
             "last_historical_inventory": _human_datetime(
                 raw_stats.get("last_historical_inventory")
             ),
         }
-        recent = [
-            _present_run(row, queries=queries)
-            for row in active.collection.runs.list_runs(8)
-        ]
-        return render_template("home.html", stats=stats, recent_runs=recent)
+        if g.is_admin:
+            stats["disk_free"] = _human_bytes(_disk_free(active.config.archive_root))
+        return stats
 
     @app.route("/collect/bill", methods=["GET", "POST"])
     def collect_bill():
@@ -340,6 +339,17 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         """Resolve and snapshot an explicit historical inventory scope."""
 
         active, workers = current()
+
+        def catalogue():
+            if not gateway:
+                return active.collection.historical_session_scope()
+            scope = active.collection.historical_session_scope(
+                cancellation_requested=gateway.request_canceled,
+            )
+            if gateway.request_canceled():
+                abort(403)
+            return scope
+
         queries = ArchiveQueries(active.database)
         source_error: str | None = None
         # Once a full catalogue has been persisted, older official sessions
@@ -366,7 +376,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         # freezes its selection from the same authoritative snapshot.
         if request.method == "POST" and action == "resolve":
             try:
-                resolved = active.collection.historical_session_scope()
+                resolved = catalogue()
                 sessions = _official_session_rows(
                     resolved,
                     queries.session_state_map(resolved.all_session_keys),
@@ -384,6 +394,8 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                         resolved.selected(posted_exact or resolved.session_keys).session_keys
                     )
             except Exception as exc:  # Source failures must be visible, not fatal to Flask.
+                if g.get("access_lost"):
+                    abort(403)
                 LOGGER.warning("Unable to resolve official historical session scope", exc_info=True)
                 source_error = str(exc)
 
@@ -409,7 +421,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 # Resolve once. Both submitted endpoints, inclusive expansion,
                 # catalogue persistence, and frozen run scope use this same
                 # immutable official snapshot.
-                resolved = active.collection.historical_session_scope()
+                resolved = catalogue()
                 sessions = _official_session_rows(
                     resolved,
                     queries.session_state_map(resolved.all_session_keys),
@@ -429,6 +441,8 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                     resolved_scope=selected_scope,
                 )
             except (OSError, RuntimeError, TypeError, ValueError) as exc:
+                if g.get("access_lost"):
+                    abort(403)
                 flash(f"Inventory Backfill was not started: {exc}", "error")
             else:
                 workers.enqueue(run_id)
@@ -975,14 +989,13 @@ def create_app(config_overrides: dict | None = None) -> Flask:
 
     @app.post("/runs/<int:run_id>/resume")
     def resume_run(run_id: int):
-        active, workers = current()
+        _, workers = current()
         try:
-            requeued = active.collection.requeue_run(run_id)
+            requeued = workers.resume(run_id)
         except ValueError as exc:
             flash(f"Run #{run_id} cannot be resumed: {exc}", "error")
             return redirect(url_for("run_detail", run_id=run_id), code=303)
         if requeued:
-            workers.enqueue(run_id)
             flash(f"Run #{run_id} was queued to resume.", "success")
         else:
             flash(f"Run #{run_id} is not resumable.", "warning")
@@ -1104,7 +1117,9 @@ def create_app(config_overrides: dict | None = None) -> Flask:
             "displayed_in_olis": request.args.get("displayed_in_olis", "").strip() or "any",
             "failed_only": request.args.get("failed_only") == "1",
         }
-        sql, params = ArchiveQueries(active.database).document_export_query(filters)
+        sql, params = ArchiveQueries(active.database).document_export_query(
+            filters, include_paths=g.is_admin
+        )
         return _csv_response(active, sql, params, "legiview-document-inventory.csv")
 
     @app.get("/exports/operations.csv")
@@ -1135,16 +1150,16 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 flash(f"Settings were not saved: {exc}", "error")
             else:
                 snapshot = validated.snapshot()
-                for key in SETTING_FIELDS:
-                    # Archive paths saved by the UI remain relative and
-                    # portable when that is what the operator entered. The
-                    # runtime resolves them against the bootstrap project root.
-                    value = (
-                        validated.archive_root_configured
-                        if key == "archive_root"
-                        else snapshot[key]
-                    )
-                    active.storage.set_setting(key, value, updated_by="web")
+                # Authorize and commit the complete change atomically. Retain
+                # the operator's configured relative archive path for portability.
+                with active.database.transaction():
+                    for key in SETTING_FIELDS:
+                        value = (
+                            validated.archive_root_configured
+                            if key == "archive_root"
+                            else snapshot[key]
+                        )
+                        active.storage.set_setting(key, value, updated_by="web")
                 # Never swap archive roots or worker graphs while this process
                 # is alive. A paused/canceled run can still have an HTTP read
                 # winding down, so hot replacement could let two runtimes write
@@ -1258,7 +1273,10 @@ def _present_run(
     result = dict(row)
     scope = _json_dict(row.get("requested_scope_json"))
     if row.get("run_type") == "download_archive" and queries is not None:
-        result.update(queries.download_run_counts(int(row["id"])))
+        final_counts = None
+        if row.get("status") in {"completed", "completed_with_errors"}:
+            final_counts = _json_dict(row.get("summary_json")).get("item_counts")
+        result.update(queries.download_run_counts(int(row["id"]), final_counts=final_counts))
         preflight = scope.get("preflight") or {}
         selected = int(preflight.get("pending_or_missing") or 0)
         if not scope.get("retryable_failures_only"):

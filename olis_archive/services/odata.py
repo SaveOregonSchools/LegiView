@@ -562,20 +562,36 @@ class ODataClient:
             yield page
             url = page.next_url
 
-    def query(self, entity_set: str, **params: Any) -> list[dict[str, Any]]:
-        return [item for page in self.iter_pages(entity_set, **params) for item in page.items]
+    def query(
+        self, entity_set: str, *, cancellation_requested: CancellationRequested | None = None,
+        **params: Any,
+    ) -> list[dict[str, Any]]:
+        pages = self.iter_pages(entity_set, cancellation_requested=cancellation_requested, **params)
+        return [item for page in pages for item in page.items]
 
-    def get_session(self, session_key: str) -> dict[str, Any] | None:
+    def get_session(
+        self, session_key: str, *, cancellation_requested: CancellationRequested | None = None,
+    ) -> dict[str, Any] | None:
         rows = self.query(
-            "LegislativeSessions", filter=f"SessionKey eq {odata_literal(session_key)}", top=1
+            "LegislativeSessions", filter=f"SessionKey eq {odata_literal(session_key)}", top=1,
+            cancellation_requested=cancellation_requested,
         )
         return rows[0] if rows else None
 
-    def get_measure(self, session_key: str, prefix: str, number: int) -> dict[str, Any] | None:
-        rows = self.query("Measures", filter=measure_filter(session_key, prefix, number), top=1)
+    def get_measure(
+        self, session_key: str, prefix: str, number: int, *,
+        cancellation_requested: CancellationRequested | None = None,
+    ) -> dict[str, Any] | None:
+        rows = self.query(
+            "Measures", filter=measure_filter(session_key, prefix, number), top=1,
+            cancellation_requested=cancellation_requested,
+        )
         return rows[0] if rows else None
 
-    def get_measures(self, session_key: str, *, max_bills: int | None = None) -> list[dict[str, Any]]:
+    def get_measures(
+        self, session_key: str, *, max_bills: int | None = None,
+        cancellation_requested: CancellationRequested | None = None,
+    ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
             "filter": (
                 f"SessionKey eq {odata_literal(session_key)} and "
@@ -585,11 +601,14 @@ class ODataClient:
         }
         if max_bills is not None:
             params["top"] = int(max_bills)
-        return self.query("Measures", **params)
+        return self.query("Measures", cancellation_requested=cancellation_requested, **params)
 
-    def for_measure(self, entity_set: str, session_key: str, prefix: str, number: int, **params: Any) -> list[dict[str, Any]]:
+    def for_measure(
+        self, entity_set: str, session_key: str, prefix: str, number: int, *,
+        cancellation_requested: CancellationRequested | None = None, **params: Any,
+    ) -> list[dict[str, Any]]:
         params["filter"] = measure_filter(session_key, prefix, number)
-        return self.query(entity_set, **params)
+        return self.query(entity_set, cancellation_requested=cancellation_requested, **params)
 
 
 def parse_retry_after(value: str | None, *, now: datetime | None = None) -> float | None:

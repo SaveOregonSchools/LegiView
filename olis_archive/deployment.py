@@ -137,8 +137,8 @@ def apply_proxy_fix(app: Any, *, enabled: bool) -> None:
     """Trust one reverse-proxy hop, and only when explicitly enabled.
 
     Nginx is expected to remove the public prefix from ``PATH_INFO`` and send
-    it in ``X-Forwarded-Prefix``.  Binding the backend to loopback prevents a
-    remote client from bypassing Nginx and forging these trusted headers.
+    it in ``X-Forwarded-Prefix``. Protected installations also require the
+    private Unix socket, proxy credential and live UserMgr authorization.
     """
 
     if not enabled:

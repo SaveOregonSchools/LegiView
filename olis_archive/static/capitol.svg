@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1800 250" preserveAspectRatio="none">
+  <title>Spring evening in Salem</title>
+  <desc>Across the mall, the last light catches the marble of the Oregon State Capitol and the golden Pioneer on its tower. Cherry trees and Douglas firs frame the north steps.</desc>
+  <defs>
+    <!-- The console palette and left-hand fade are shared with Cascades. -->
+    <linearGradient id="sky" x2=".06" y2="1">
+      <stop stop-color="#145779"/><stop offset=".47" stop-color="#55abb6"/>
+      <stop offset=".76" stop-color="#fbd69f"/><stop offset="1" stop-color="#fde7ba"/>
+    </linearGradient>
+    <linearGradient id="night">
+      <stop stop-color="#102b48"/><stop offset=".28" stop-color="#103453"/>
+      <stop offset=".41" stop-color="#103453" stop-opacity=".97"/>
+      <stop offset=".57" stop-color="#0d4566" stop-opacity=".58"/>
+      <stop offset=".73" stop-color="#125978" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#125978" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffe5a9"/><stop offset="1" stop-color="#ffca86" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="marble" x2=".17" y2="1">
+      <stop stop-color="#d7e2d9"/><stop offset=".64" stop-color="#99c4cb"/><stop offset="1" stop-color="#669bb0"/>
+    </linearGradient>
+    <linearGradient id="drum">
+      <stop stop-color="#356781"/><stop offset=".42" stop-color="#90becb"/>
+      <stop offset=".72" stop-color="#d8e2d9"/><stop offset=".94" stop-color="#ffe5bb"/>
+      <stop offset="1" stop-color="#e9c090"/>
+    </linearGradient>
+    <linearGradient id="gold">
+      <stop stop-color="#b66a21"/><stop offset=".54" stop-color="#ffbf39"/><stop offset="1" stop-color="#ffe998"/>
+    </linearGradient>
+    <linearGradient id="lawn" x2="0" y2="1">
+      <stop stop-color="#6eb1a9"/><stop offset=".47" stop-color="#33818a"/><stop offset="1" stop-color="#125269"/>
+    </linearGradient>
+    <path id="fir" d="M-2 0v-14l-16 4 5-6-9 3 10-10-5 1 9-10-11 5 11-14-6 3 9-12-9 5 8-12-5 2 7-13-5 4 5-11-3 1 5-13 2-13 2 15 4 10-3-1 6 12-5-3 8 15-6-3 8 10-6-2 8 12-10-5 13 16-7-2 7 9-7-3 11 11-9-3 6 6-18-5V0Z"/>
+    <g id="copse">
+      <use xlink:href="#fir" transform="scale(.86 .9)"/>
+      <use xlink:href="#fir" transform="translate(20) scale(.66 .72)"/>
+      <use xlink:href="#fir" transform="translate(34) scale(.83 .95)"/>
+      <use xlink:href="#fir" transform="translate(55) scale(.7 .67)"/>
+      <use xlink:href="#fir" transform="translate(71) scale(.78 .81)"/>
+      <use xlink:href="#fir" transform="translate(88) scale(.72 1)"/>
+    </g>
+    <!-- Upturned cherry boughs in silhouette under the blossom. -->
+    <g id="cherry">
+      <path fill="#0a3247" d="M-9 0l6-3 1-16-10-15-18-9-10-15 13 13 11 4-4-14 7 14 10 10-4-23 5 9 3 17 12-14 2-17 3 10 12-12-8 14 12-5-13 10-10 6-8 14 2 19 7 3Z"/>
+      <path d="M-49-48q-7-1-4-6-6-8 6-9-3-9 7-7 1-7 11-4-1-8 8-9 3-7 11-3 8-8 14-1 12-4 13 6 8-5 12 4 13-3 12 8 9-1 9 7 9 0 7 7 7 7-5 9-4 6-12 3-2 6-11 2-7 4-14 0-6 4-10-2-5 8-11 1-7 5-10 1-8 6-15 1-9 5-12-2-9 1-6-6Z"/>
+      <path fill="#ffe0ba" opacity=".39" d="M-26-81q3-4 5-2 3-7 11-3 8-8 14-1 12-4 13 6 8-5 12 4 13-3 12 8 9-1 9 7 9 0 7 7l-6-3-8 3-1-7-8-3-6-7-10 4-4-6-7 1-4-6-10 2-4-6-10 4Z"/>
+      <path fill="#103856" opacity=".5" d="M-49-48q-7-1-4-6-5-6 1-8 0 6 9 4 1 7 9 3 4-7 9-3 3 6 12 2 6-5 10 1 5 5 14 1 3 3 10 3 7-6 14-3-4 5-2 9l-4 4q-7 4-14 0-6 4-10-2-5 8-11 1-7 5-10 1-8 6-15 1-9 5-12-2-9 1-6-6Z"/>
+      <path fill="#ffdebe" opacity=".36" d="M-41-66q2-6 8-3 3-5 8-1l-8 3zm24-2 2-3 8 2-7 3zm19 8q0-6 5-4l4-3 4 4-6 1-3 3zm-14 5 1-3 3 1-2 3zm39-13 3-2 4 3-3 1z"/>
+    </g>
+    <g id="bay">
+      <path fill="#275572" d="M0 0h9v26H0zm0 32h9v13H0z"/>
+      <path fill="#6593a5" d="M1 2h3v10H1zm4 0h3v10H5zm-4 13h3v9H1zm4 0h3v9H5z"/>
+      <path fill="#ecdbbc" d="M0 26h9v1H0zm0 19h9v1H0z"/>
+    </g>
+    <g id="wing">
+      <path fill="url(#marble)" d="M34 134h65v-6h137v76H34Z"/>
+      <path fill="#55839b" d="M95 136h7v61h-7zm9-7h132v3H104Z"/>
+      <path fill="#ffe5bc" d="M34 134h62v1H34zm65-6h137v2H99Z"/>
+      <g transform="translate(120 140)">
+        <use xlink:href="#bay"/><use xlink:href="#bay" x="16"/><use xlink:href="#bay" x="32"/>
+        <use xlink:href="#bay" x="48"/><use xlink:href="#bay" x="64"/><use xlink:href="#bay" x="80"/>
+      </g>
+      <path fill="#87aebd" d="M58 141h14v51H58Z"/>
+      <path fill="#275572" d="M60 147h9v13h-9zm0 17h9v11h-9zm0 15h9v10h-9z"/>
+      <path fill="#e5d6b0" d="M60 155h9v3h-9zm0 20h9v1h-9zm0 14h9v1h-9z"/>
+    </g>
+    <g id="rib">
+      <path fill="#23597b" opacity=".64" d="M-5 0h6v47h-6Z"/>
+      <path d="M-2 0h4v46h-4Z"/>
+      <path fill="#fff1cf" opacity=".6" d="M1 0h1v46H1Z"/>
+    </g>
+    <g id="relief">
+      <path fill="#3e718d" d="M69 199v-6h3v-17h23l3 17h3v9H69Z"/>
+      <path fill="#b0cacf" d="M73 177h22v15H73zm-3 17h29v5H70Z"/>
+      <path fill="#5a879a" d="m73 181 6 2 3-4 3 1-1 3 7-3 4 3-2 3-3-1-1 6h-3l-2-7-7 7-3-1 4-5Z"/>
+      <path fill="#ffe2b2" d="M72 176h23v2H72zm-2 17h29v1H70Z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1800v250H0z"/>
+  <ellipse cx="1422" cy="133" rx="276" ry="142" fill="url(#glow)"/>
+  <circle cx="1422" cy="107" r="36" fill="#fff1bb"/>
+  <path fill="#fff5d3" opacity=".49" d="m865 85 62-3 13 1 34-3 116 5zm213 11 51-4 71 4zm224-26 53-3 29 1 38 2zm55 34 79-4 16 1 23-3 108 6zm101-49 93-5 78 5z"/>
+  <!-- Distant hills and conifers beyond the roofline. -->
+  <path fill="#7aa8b9" d="M624 127 734 78l13 4 37-13 70 21 16-1 45 15 27-6 55 19 32-2 43 14 37-7 91 31 84-21 36 7 61-17 31 7 53-19 33-4 72-29 48 17 45-7 137 28v100H624Z"/>
+  <path fill="#367f8c" d="M628 125 788 98l41 15 56-3 112 30 51-4 105 31 209-9 99-34 37 3 98-29 60-2 144-45v168H628Z"/>
+  <path fill="#19536b" d="M603 108 760 86l79 35 57 5 106 29 209 14 161 3 81-30 77-6 270-70v160H603Z"/>
+  <g fill="#1a5064">
+    <use xlink:href="#copse" transform="translate(866 168) scale(1.2 .73)"/>
+    <use xlink:href="#copse" transform="translate(960 179) scale(1.2 .54)"/>
+    <use xlink:href="#copse" transform="translate(1500 178) scale(1.3 .85)"/>
+    <use xlink:href="#copse" transform="translate(1600 145) scale(1.7 .78)"/>
+  </g>
+  <g fill="#185569">
+    <use xlink:href="#fir" transform="translate(1321 155) scale(.82 .51)"/>
+    <use xlink:href="#fir" transform="translate(1340 154) scale(1.07 .77)"/>
+    <use xlink:href="#fir" transform="translate(1352 149) scale(.83 .57)"/>
+    <use xlink:href="#fir" transform="translate(1364 153) scale(.84 .67)"/>
+    <use xlink:href="#fir" transform="translate(1117 155) scale(1.16 .6)"/>
+    <use xlink:href="#fir" transform="translate(1138 151) scale(.93 .44)"/>
+  </g>
+  <g transform="translate(1260)">
+    <!-- The Pioneer, looking west with an axe and a cloak. -->
+    <path fill="url(#gold)" d="M-5 39v-2l2-1 .5-6-1-7-1 6-1-1 .5-7 1-3 2.8-1-.8-.6-.2-1-1-.2 1-.9 .2-1.3 3-.5 1 2-.5 2 3 2 2 5-2 2-1-1 1 11 1 2 1 1H2L0 28l-.5 9L-1 39Z"/>
+    <path fill="#ae611e" d="m-4 21 1-3 2-1-1 3 1 5zm3 2 3-2 3 2-4-1 3 4zm-1 5 1 4-1 4-2 1z"/>
+    <path fill="#fff0a9" d="m-3 15 1-2 3-.5 1 2-1 2-1-2zm1 4 4-2 2 2 2 4-4-3zm4 5 1-1 1 12-2-5ZM-5 38h10v1H-5Z"/>
+    <path fill="#f9b82d" d="M-6 27h1v9h-1zm0 5 3 1v3l-3-1Z"/>
+    <!-- Fluted drum and stepped marble crown. -->
+    <path fill="url(#drum)" d="M-9 55V42l3-3H6l3 3v13Z"/>
+    <path fill="#fed589" d="M-6 39H6v2H-6Z"/>
+    <path fill="url(#drum)" d="M-38 61Q-38 50 0 50t38 11v50h-76Z"/>
+    <path fill="#fff0cd" d="M-35 57Q-24 50 0 50q38 0 38 11-6-9-38-9-19 0-35 5Z"/>
+    <path fill="none" stroke="#366480" stroke-width="3" stroke-dasharray="2 1.8" d="M-33 98v-9m5 9V88m7 10V87m8 11V87m8 11V86m10 12V86m8 12V87m8 11V87m7 10V88m5 10v-9"/>
+    <g fill="#6898b1">
+      <use xlink:href="#rib" transform="translate(-38 66) scale(.48 1)"/>
+      <use xlink:href="#rib" transform="translate(-35 63) scale(.64 1)"/>
+      <use xlink:href="#rib" transform="translate(-30 61) scale(.8 1)"/>
+      <use xlink:href="#rib" x="-24" y="60"/>
+      <use xlink:href="#rib" x="-17" y="59" fill="#93b8c5"/>
+      <use xlink:href="#rib" x="-9" y="58" fill="#b3d1d3"/>
+      <use xlink:href="#rib" y="58" fill="#d1dfd9"/>
+      <use xlink:href="#rib" x="9" y="58" fill="#e0e6d6"/>
+      <use xlink:href="#rib" x="17" y="59" fill="#f1e6cc"/>
+      <use xlink:href="#rib" x="24" y="60" fill="#ffe6bf"/>
+      <use xlink:href="#rib" transform="translate(30 61) scale(.8 1)" fill="#ffedc7"/>
+      <use xlink:href="#rib" transform="translate(35 63) scale(.64 1)" fill="#ffedc7"/>
+      <use xlink:href="#rib" transform="translate(38 66) scale(.48 1)" fill="#ffe2ac"/>
+    </g>
+    <path fill="url(#drum)" d="M-40 109Q0 98 40 109v18h-80Z"/>
+    <path fill="#396b85" d="M-40 114Q0 104 40 114v6Q0 112-40 120Z"/>
+    <path fill="none" stroke="#ced3c7" stroke-width="3" stroke-dasharray="3 5" d="M-38 117Q0 108 38 117"/>
+    <path fill="url(#drum)" d="M-43 124Q0 114 43 124v12h-86Z"/>
+    <path fill="#ffe9c3" d="M-42 124Q0 114 42 124q-42-7-84 0Z"/>
+    <use xlink:href="#wing" transform="scale(-1 1)"/>
+    <use xlink:href="#wing"/>
+    <path fill="#3c6a89" opacity=".65" d="M-93 134h51v61h-13Z"/>
+    <path fill="#ffe4b9" d="M-102 130h3l5 4v62h-8Z"/>
+    <!-- North entrance, sculpted reliefs and stairs. -->
+    <path fill="url(#marble)" d="M-43 127h86v71h-86Z"/>
+    <path fill="#ffe7bf" d="M-43 127h86v2h-86zm83 2h3v66h-3Z"/>
+    <path fill="#6090a5" d="M-22 139h44v2h-44zm2 6h40v49h-40Z"/>
+    <path fill="#a6bdbe" d="M-18 147h37v6h-37Z"/>
+    <path fill="#497589" d="M-9 148H9l-6 2-3 3-3-3Z"/>
+    <path fill="#103951" d="M-16 154h32v40h-32Z"/>
+    <path fill="none" stroke="#528499" stroke-width="5" d="M-12 157v24m8 0v-24m8 0v24m8 0v-24"/>
+    <path fill="none" stroke="#d6bc89" stroke-width="1.5" d="M-12 185v7m8 0v-7m8 0v7m8 0v-7"/>
+    <path fill="#285673" d="M-162 194h324v12h-324Z"/>
+    <path fill="none" stroke="#9ebbc0" d="M-70 194h140m-144 3H74m-151 3H77m-157 3H80"/>
+    <use xlink:href="#relief" transform="scale(-1 1)"/><use xlink:href="#relief"/>
+  </g>
+  <path fill="url(#lawn)" d="M667 205h1133v45H667Z"/>
+  <path fill="#b0ccba" d="M1010 205h535v2h-535zm169 2h14l-97 43h-49zm149 0h14l131 43h-49Z"/>
+  <path fill="#ffe2aa" d="M1140 205h231l-144 2zm183 3h15l42 15Z"/>
+  <path fill="#1b6678" d="M1002 207h159l-61 4 36 3-39 5-98-5zm362 1h165l11 19-92-7-85-6 55-2zm-335 22 109-16 86-2-63 5-44 9 91-2-59 5 57 2-155 14Z"/>
+  <g fill="#163f58">
+    <use xlink:href="#copse" transform="translate(904 222) scale(1.55 1.24)"/>
+    <use xlink:href="#fir" transform="translate(1058 204) scale(1.33 1.24)"/>
+    <use xlink:href="#fir" transform="translate(1093 207) scale(1.16 1.05)"/>
+    <use xlink:href="#copse" transform="translate(1481 213) scale(1.44 1.33)"/>
+  </g>
+  <g fill="#b78f8e">
+    <use xlink:href="#cherry" transform="translate(1136 207) scale(.61 .53)"/>
+    <use xlink:href="#cherry" transform="translate(1386 207) scale(-.62 .58)"/>
+  </g>
+  <use xlink:href="#cherry" transform="translate(1091 216) scale(1.1 .93)" fill="#b48a8d"/>
+  <use xlink:href="#cherry" transform="translate(1430 216) scale(1.1 .93)" fill="#df9f94"/>
+  <use xlink:href="#cherry" transform="translate(1033 224) scale(1.42 1.2)" fill="#497289"/>
+  <use xlink:href="#cherry" transform="translate(1491 224) scale(-1.31 1.13)" fill="#527986"/>
+  <g fill="#0b3247">
+    <path d="M490 146 839 154l79 27 100 21 21-1 19 6 35 1 10 6 50 5-78 17 91 14H490Zm1310-19-237 41-65 30-39 7-8 8-79 8 69 16 87 13h272Z"/>
+    <use xlink:href="#copse" transform="translate(826 216) scale(1.98 1.62)"/>
+    <use xlink:href="#fir" transform="translate(987 223) scale(1.63 1.7)"/>
+    <use xlink:href="#fir" transform="translate(1530 220) scale(1.49 1.78)"/>
+    <use xlink:href="#copse" transform="translate(1547 208) scale(2.24 1.97)"/>
+  </g>
+  <g fill="#082839">
+    <path d="M690 149 940 209l54 4 36 13 66 12-24 12H690Zm1110-32-166 68-29 1-39 21-57 16-82 8-53 19h426Z"/>
+    <use xlink:href="#fir" transform="translate(915 237) scale(1.83 2.2)"/>
+    <use xlink:href="#fir" transform="translate(1580 243) scale(2.04 2.28)"/>
+    <use xlink:href="#copse" transform="translate(1617 235) scale(2.2 2.12)"/>
+  </g>
+  <path fill="url(#night)" d="M0 0h1800v250H0z"/>
+  <path fill="none" stroke="#134663" stroke-width="2.2" stroke-linecap="round" d="M1041 57q6 0 10 5 3-6 9-6m13-14q4 0 8 4 3-5 7-5m8 16q5-1 8 3 3-5 7-5"/>
+</svg>
